@@ -1,0 +1,115 @@
+# Execution ledger
+
+## Session baseline — December 10, 2026
+
+- Maintainer / Head of Engineering: root agent `/root`; integration and acceptance remain here.
+- Base: `f82d7daa56c6e8bec0aba70f56e17d1d77f303b2`, branch `main`, initially clean; one worktree.
+- Execution: real independent agents, serialized writes in this checkout. Git metadata is read-only in the supplied sandbox; use content hashes and diffs, no fabricated commits.
+- Instructions read: root `AGENTS.md` and all 511 lines of `CODEX_MASTER_PROMPT.md`; no nested instruction files found in the initial inventory.
+- P1 implementer: `/root/architecture`; independent Reviewer 1: `/root/reviewer`. Later phase leads receive explicit assignments at each verified dependency boundary, reusing suitable agents where appropriate. No phase is pre-approved.
+- Ownership: architecture owns the new audit/specification/testing/journeys/commands/release documents; reviewer is read-only until a report path is assigned; maintainer owns this ledger, roadmap integration status, existing architecture/decisions/risks documents. Source and manifests protected during audit.
+- Existing checkpoint reports are historical evidence to reconcile, not automatic acceptance under the new gates.
+
+## Milestone register
+
+Dependencies below describe the initial preferred sequence; implementation prerequisites and independent work paths are refined in ROADMAP.md. Hardware/human gaps remain release gates and do not prevent unrelated reviewed slices. See the master prompt for complete acceptance criteria. `NOT_STARTED` means the new acceptance cycle has not run, even when useful implementation exists.
+
+| Milestone | Dependencies | Owner / Reviewer 1 | Status | Evidence / next action |
+| --- | --- | --- | --- | --- |
+| P1-M01 audit | repository access | architecture / reviewer | VERIFIED | Exact audit approved by Reviewer 1 and maintainer; see reviews/P1-M01.md and acceptance below. |
+| P1-M02 contracts | M01 | architecture / reviewer | VERIFIED | Exact five hashes approved by Reviewer1; maintainer actual diff +147 tests +baseline full regression accepted. |
+| P1-M03 reproducibility | M02 | architecture / reviewer | VERIFIED | Exact8file independent approval; maintainer fresh locked setup and full aggregate pass; see acceptance below. |
+| P2-M04 engine | M02, M03 | cube_math / reviewer | READY | Existing engine/reference tests preserved; shared simplification and3000seeded legal states planned. |
+| P2-M05 vision | M04 | unassigned | NOT_STARTED | Controlled fixtures and real-device evidence are distinct gates. |
+| P2-M06 scanning | M05 | unassigned | NOT_STARTED | Exact-state manual/camera recovery and human orientation testing. |
+| P2-M07 solvers | M04, M06 | unassigned | NOT_STARTED | Existing two-phase/CFOP replay, methods, cancellation, beginner method. |
+| P3-M08 renderer | M07 | unassigned | NOT_STARTED | State consistency, interaction, fallback, measured performance. |
+| P3-M09 guidance | M08 | unassigned | NOT_STARTED | Physical steps, correction and explicit confirmation. |
+| P3-M10 curriculum | M09 | unassigned | NOT_STARTED | Existing lessons, mastery, persistence and novice testing. |
+| P4-M11 CFOP | M10 | unassigned | NOT_STARTED | Recognition, alternatives, coverage and protected conditions. |
+| P4-M12 recording | M11 | unassigned | NOT_STARTED | Capture provenance, reconstruction, gaps and correction. |
+| P4-M13 analytics | M12 | unassigned | NOT_STARTED | Metrics evidence and missing-data truthfulness. |
+| P4-M14 coaching | M13 | unassigned | NOT_STARTED | Deterministic recommendations and actionable drill follow-up. |
+| P5-M15 timer | M14 | unassigned | NOT_STARTED | Sessions, penalties, averages, restart, keyboard/touch. |
+| P5-M16 library | M15 | unassigned | NOT_STARTED | Catalog coverage, custom/favorites, recognition and scheduling. |
+| P5-M17 plans | M16 | unassigned | NOT_STARTED | Adaptive plans, valid exercises, completion and persistence. |
+| P5-M18 progress | M17 | unassigned | NOT_STARTED | Historical metrics, goals, filters, data round trips. |
+| P6-M19 design | M18 | unassigned | NOT_STARTED | Cohesive navigation, working controls, responsive recovery. |
+| P6-M20 onboarding | M19 | unassigned | NOT_STARTED | Skippable skill adaptation, settings and real resume state. |
+| P6-M21 access | M20 | unassigned | NOT_STARTED | Keyboard, assistive technology, noncolor and device matrix. |
+| P7-M22 reliability | M21 | unassigned | NOT_STARTED | Failure injection, privacy/security and measured performance. |
+| P7-M23 human/E2E | M22 | unassigned | NOT_STARTED | Actual build journeys and real human/device evidence. |
+| P8-M24 release | M23 | unassigned | NOT_STARTED | Independent exact-artifact review, install/upgrade/offline gates. |
+
+## P1-M01 assignment and acceptance
+
+Scope: documentation-only comprehensive audit and reconciliation, with no broad feature changes. Base is the clean revision above. Acceptance: every core area mapped to source/test evidence and explicit gaps; actual baseline commands/results; reuse/duplication inventory; all 24 milestones mapped; independent spot-check and separate maintainer acceptance. Browser/hardware/human tests must be identified as observed or not run.
+
+Baseline checks underway: architecture runs frontend tests, backend pytest and Ruff; maintainer independently runs frontend lint/build and inspects actual source/contracts. Reviewer independently spot-checks source and targeted behavior. Full-suite tests are coordinated to avoid CPU contention.
+
+Current changed paths and candidate identity will be recorded at handoff. No milestone is accepted yet. Next action: finish audit candidate, give the reviewer exact file hashes and test evidence, address findings, then perform maintainer acceptance before M02.
+
+
+## P1-M01 maintainer acceptance — audit-2026-12-10
+
+Reviewer 1 approved exact file hashes recorded in `reviews/P1-M01.md`, including final DEV_COMMANDS hash `7359c0b76bd73285dce8d383e4193381c025d4acdcfbf8ee8eacae370cd5eb4c`. Maintainer read all candidate content, inspected actual engine/API/controller/navigation/storage/analytics/scan boundaries and historical architecture, verified hashes and `git diff --check` (exit 0). No source/config/lock changes. Integration is the shared working-tree candidate on base f82d7da; no new commit claimed.
+
+Evidence: author full frontend 247/247 and backend 2498/2498 plus Ruff pass; independent reviewer targeted backend 1155 and frontend62 pass. Maintainer lint and typecheck/build pass; actual production-browser R → verified unproven short solution → synchronized solved playback observed, with temporary DB and local servers subsequently stopped. This does not establish camera/human/release readiness.
+
+Maintainer full regression rerun: frontend 242 passed /5 timeout failures across Explorer, Trainer, Learn in 63.36s while full backend ran concurrently. No code changed; earlier full author run passed. This is recorded as a reproducibility issue (owner architecture, P1-M03), not silently waived or evidence of a source regression. Backend maintainer rerun pending; serialized frontend rerun next. Documentation-audit acceptance requires a truthful tested baseline and gap triage, not completion of future quality gates. No affected feature/release milestone accepted on these results.
+
+Decision VERIFIED for documentation-only P1-M01. Required next work: contract boundary M02 and reproducibility/isolation M03. Risks remain in audit/release checklist and historical RISKS; consolidate current risk ownership in M02/M03.
+
+## P1-M02 assignment — contracts-2026-12-10
+
+Base: f82d7da plus the exact approved audit candidate above (source unchanged). Owner architecture; independent Reviewer 1 reviewer; maintainer root. Allowed writes: existing docs/ARCHITECTURE.md and stale-status clarification docs/CUBE_CONVENTIONS.md; new cubecue/backend/tests/test_contracts.py. Protected: production code, lockfiles, fixtures, ledger/roadmap and unrelated docs. Any extra production contract change needs maintainer coordination.
+
+Acceptance: actual dependency graph and ownership documented separately from historical proposals; existing frontend snapshot/plan fixtures roundtrip through real HTTP/engine contracts including hashes/geometry/notation/metrics; all six scan guide orientations agree the canonical geometry/order; scan validation and manual cube import agree; no schema migration or competing model. Reuse real TestClient, existing fixtures/engine/scan APIs; no new library or generated fixture churn. Compatibility exceptions for old engine version/palette are documented, not ignored indiscriminately. Run targeted contract/neighbor tests and applicable full checks; independent review and maintainer gate required. No hardware/human claim. Next: implementer completes scoped candidate and structured handoff; reviewer reads exact diff.
+
+
+### M01 maintainer regression follow-up
+
+Full backend `CUBECUE_DB_PATH=/private/tmp/cubecue-maintainer-regression.sqlite3 cubecue/backend/.venv/bin/python -m pytest cubecue/backend/tests -q`: PASS exit0, 2498 in158.83s. Then `npm --prefix cubecue test` with backend suite finished: PASS exit0,247/24files in18.93s. Earlier parallel run failure is preserved in `/private/tmp/cubecue-maintainer-frontend.log`; serial result `/private/tmp/cubecue-maintainer-frontend-serial.log`. This supports resource contention; M03 aggregate must run suites serially, preserving assertions/timeouts. Full relevant audit regressions now pass.
+
+
+### M02 candidate and maintainer evidence
+
+Candidate hashes: ARCHITECTURE446f289c4f317dd20f0c576330bb8dfe165fa70847759fa1226f3293ce5f3c18; CUBE_CONVENTIONS53473f57a9b5512265b93de6751aa72837e5a0f10e64917e00805bc977846835; test_contracts4b1726ccf6c97885f087f60ae49f49a4c57f5e75a11b12dd3edda411a8f628ac. Maintainer-authored documentation summary also submitted to non-author Reviewer1: RISKS6c843ba8f615cb8d6f73edd11ad75c3b96cdf77fe70188e4652259c2baae8f36; TECHNICAL_DECISIONSf8ce0a9e6adbd412bb7140c8a19da8742e175321966a0082c8134703a67e8f82. No production or fixture changes.
+
+Maintainer independently read entire actual diff/new test, confirmed only palette/engine label compatibility exceptions, frame/hashes/geometry/inverses exact, no second engine/parser, all six scan guide axes tied to canonical outside-face indexing. Independent root command `CUBECUE_DB_PATH=/private/tmp/cubecue-maintainer-contracts.sqlite3 cubecue/backend/.venv/bin/python -m pytest cubecue/backend/tests/test_contracts.py cubecue/backend/tests/test_cube_api.py cubecue/backend/tests/test_cube_animation.py cubecue/backend/tests/test_vision_scan.py -q`: PASS147 in2.87s, exit0; full backend Ruff and git diffcheck PASS. Full unchanged production baseline just passed2498 backend/247 frontend with lint/typecheck/build. Reviewer1 final decision pending.
+
+
+## P1-M02 maintainer acceptance
+
+Reviewer1 APPROVE recorded in reviews/P1-M02.md on exact five candidate hashes above; maintainer verified hash agreement, whole diff, independent147-test/API geometry/scan compatibility pass, Ruff/diff checks and unchanged production full baseline2498backend/247frontend plus lint/typecheck/build. No source/fixture/migration changes, no blockers in scoped acceptance. Decision VERIFIED, integrated shared checkout on f82d7da + reviewed content hashes. Next dependency-ready gate P1-M03.
+
+## P1-M03 assignment — foundation-2026-12-10
+
+Owner architecture, Reviewer1 reviewer, maintainer root. Base f82d7da plus acceptedM01/M02 file hashes (source unchanged). Allowed writes: cubecue/backend/tests/conftest.py and focused isolation regression test, scripts/check.py, .github/workflows/check.yml, README.md, docs/DEV_COMMANDS.md, docs/TESTING_STRATEGY.md. Protected production app, other tests, manifests/lockfiles, source fixtures, ledger/roadmap. Coordinate scope additions first.
+
+Acceptance: tests choose temporary default storage BEFORE coach.main import/collection even when user CUBECUE_DB_PATH is set; explicit TestClient database overrides still work; environment cleanup safe; aggregate existing lint/test/build/Ruff/pytest checks serially and fail fast with useful missing-tool errors; no hidden installs, network/AI/camera requirement or relaxed assertions/timeouts. CI uses locked installs and pinned supported runtimes, invokes same command; validate config locally and disclose remote execution unavailable. Reuse existing pytest/Vitest/real API fixture infrastructure. Root will attempt fresh locked setup/build/tests in isolated temp copy using existing caches, preserving user installations. Full browser E2E dependency absent; recorded actual browser smoke plus reproducible manual script retained, broad E2E/human/device gates remainM23, not invented. Candidate requires independent reviewer then maintainer full serial regression.
+
+
+### M03 candidate / validation in progress
+
+Frozen runtime/test SHA256: scripts/check.py5961733dc2ea3edf29e6bb2fccd95ee53c6d6d6fa856fe7f57c576a67ef22148; conftest1e7703e55d7453b3ee66d3219362a356c18f9ece5d8d75a1082352e7a2f5f649; final test_test_environment2e88a1b1fc1396b65a72aa4dc62e55e5519f151fb402fefec8456e1ff6b60834; workflow00ea45699f55831a3d10db4140c8e943594b5f4cb362e53f9bd6b211146bd6cf. Final README/command/testing/architecture evidence hashes to be captured after results.
+
+First serial aggregate with default3frontendworkers failed245/247 (2timeouts), stopped later stages as required. One-worker standalone247 PASS53.43s; configured one-worker serial aggregate PASS frontend247/53.55s, lint/typecheck/build/backend+scriptRuff and backend2521/94.03s, exit0. No assertions/timeouts/globalVitestconfig changed. Then test-only safety improvement copied real coach package into owned probe before imports, checked package resolution before main import, and main.__file__ after import. Final2targeted isolation tests PASS1.56s; lint/diffcheckPASS. Regression failure now remains inside owned copies even if default isolation breaks. Resource-contention diagnosis remains provisional; one-worker gate mitigates measured timing sensitivity.
+
+Maintainer fresh locked setup: /private/tmp/cubecue-clean-3qyp2wil, source/config/locks only, no userDB/environments/Git. Offline npmci276packages7s PASS, offline uvlocked30resolved/28installed freshvenv PASS. Lock hashes match source: package-lock ab711f0b2af96378deddaf20ebfa2a4382fe29cd84055a66870fde072052f0a4, uv.lock288338a56e2a2115768c6235c4b6bbd114b09793fba99380c4e4feee629776e1. Root copied exact frozen final test/runner/CI into fresh tree then launched `/private/tmp/cubecue-clean-3qyp2wil/cubecue/backend/.venv/bin/python /private/tmp/cubecue-clean-3qyp2wil/scripts/check.py`, session13960, output/private/tmp/cubecue-clean-check.log. Result pending; no M03 acceptance yet. Remote CI and full browser/human/device release gates not run.
+
+
+### Continuation and Git authorization — December 10, 2026
+
+User explicitly requested continued execution and periodic local commits/pushes to GitHub. Both root instruction files reread in full; current HEAD remains f82d7da and all working changes belong to this task. Origin resolved without credential output to github.com/prod1gle/rubiks-cube-ai-coach.git. Maintainer will checkpoint only accepted work on a codex/ branch with normal non-force pushes; no deployment/release publication is authorized. Git write/network escalation will be used where sandbox requires it.
+
+Fresh final M03 aggregate finished PASS exit0: frontend247/24files, all configured lint/typecheck/build stages, backend2521/106.16s. Exact runtime/test hashes unchanged; final DEV_COMMANDS evidence-only update submitted for independent review. Architecture specialist reported an actual usage limit after its handoff, so maintainer filled final observed result fields; no further implementation has started. Reviewer1 final report requested. Next: accept exactM03 if independently approved, checkpoint/push, then P2-M04 if specialist/reviewer capacity is available; otherwise preserve explicit handoff and no fabricated continuation.
+
+
+## P1-M03 maintainer acceptance — exact final candidate
+
+Reviewer1 APPROVE exact eight hashes in reviews/P1-M03.md, including final DEV_COMMANDS0e96479cf69bf4de989b2c2567b56dfed7c383c50f08e8f5f4afd70e17bc76fd. Maintainer read actual complete code/test/workflow/doc changes and independent report, checked scope/reuse/compatibility and candidate identity, reproduced fresh locked setup and all six aggregate gates on final runtime/test content. PASS exit0: frontend247/44.48s, backend2521/106.16s, frontend/backend/script lint and typecheck/build. Independent reviewer32targetedtests, safe negative mutation and real runner failfast17 also PASS. No production/schema/dependency/fixture changes or new unsupported UI claims.
+
+Decision VERIFIED: reviewed content integrated in shared checkout; phase1 all3milestones accepted. Existing optional3worker timing sensitivity and provisional cause remain QA/P7-M22 follow-up; standard one-worker serial gate passed repeatedly including fresh environment. Hosted CI, browser E2E, camera/human/device/security/packaging release gates remain open. No release readiness claim. Next dependency-ready milestone P2-M04.
+
+Git checkpoint: dedicated branch codex/roadmap-foundations created safely after successful origin fetch; origin/main and startingHEAD had no divergence. User authorized periodic commits/pushes. Checkpoint acceptedP1M01–M03 now, verify remote receipt and CI, record exact commit/hash; no forcepush/deploy. Subsequent milestone checkpoint follows same review gates.

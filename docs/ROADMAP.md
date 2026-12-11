@@ -1,5 +1,48 @@
 # Implementation roadmap
 
+## Current master roadmap — December 10, 2026
+
+The 24 IDs in `CODEX_MASTER_PROMPT.md` supersede the historical numbering below. Current acceptance lives in [the execution ledger](EXECUTION_LEDGER.md); old delivery reports establish reuse candidates, not new gate approval. The [audit](REPOSITORY_AUDIT.md) reconciles implementation and gaps. No wholesale rewrite is authorized.
+
+Current accepted scope: P1-M01, P1-M02 and P1-M03, with exact review records and full regression evidence in the ledger. Next dependency-ready milestone is P2-M04; the remaining feature/release gates are open.
+
+Every milestone requires specialist discovery/implementation, independent Reviewer 1, rework, separate maintainer review, regression and integrated evidence. Assignment records include exact base and candidate content hashes when commits are unavailable. Preserve old reports and review iterations.
+
+| ID | Outcome / acceptance emphasis | Implementation dependencies |
+| --- | --- | --- |
+| P1-M01 | Comprehensive audit, actual baseline, old-to-new mapping | Repository access |
+| P1-M02 | Actual architecture, shared state/event/solution/storage contracts and compatibility tests | M01 |
+| P1-M03 | Reproducible setup/build/checks, deterministic tests and CI | M02 |
+| P2-M04 | Engine invariants, independent vectors, thousands of seeded states | M02, M03 |
+| P2-M05 | Confidence-aware calibrated capture, recovery, measured supported conditions | M04 |
+| P2-M06 | Guided six-face orientation, manual editing, selective correction | M04, capture contract from M05 |
+| P2-M07 | Verified short/beginner/CFOP strategy flows, bounded errors and stale results | M04, validated state-input contract |
+| P3-M08 | Renderer-state consistency, interruption, fallback, controls | M04, M07 |
+| P3-M09 | Physical step guidance, honest confirmation and mistake recovery | M06, M07, M08 |
+| P3-M10 | Complete curriculum, valid exercises, persistent mastery | M04, M08, relevant M09 guidance |
+| P4-M11 | CFOP coverage/recognition, verified protected alternatives | M04, M07, M08, relevant teaching contracts |
+| P4-M12 | Import/capture, provenance, ambiguity and exact reconstruction | M04, M08, event contract |
+| P4-M13 | Traceable metrics, timing/phase uncertainty, replay | M11, M12 |
+| P4-M14 | Evidence-ranked coaching, verified alternatives, drill follow-up | M13, teaching and practice contracts |
+| P5-M15 | Offline timer, sessions, penalties, averages, persistence | M02, M03, storage contract |
+| P5-M16 | Verified library, case coverage, recognition/execution and scheduling | M04, M11, storage contract |
+| P5-M17 | Valid adaptable timed plans, completion and feedback | M14, M15, M16 |
+| P5-M18 | Historical statistics/goals, filters, accessible data lifecycle | M13, M15, M16, M17 |
+| P6-M19 | Cohesive design/navigation, connected controls and recovery | Integrated core workflows |
+| P6-M20 | Skippable onboarding, preferences, real home/resume state | M19, storage contract |
+| P6-M21 | Keyboard/assistive technology, noncolor, responsive device matrix | M19, M20 |
+| P7-M22 | Reliability/security/privacy, recovery and measured budgets | All integrated core features |
+| P7-M23 | Actual-app journeys, adversarial and human/device task evidence | M22 |
+| P8-M24 | Reproducible exact artifact, documentation, independent release review | Required core gates, M23 |
+
+Work proceeds in phase order by default. The dependencies above refine phase minimums: unavailable real-camera measurements must not prevent independent manual solver, timer or contract work. Such work receives its own reviewed submilestone; its parent and downstream acceptance remain open until their full prerequisites pass. A human/hardware release gate is separate from an implementation dependency and is never silently waived. User studies, scan accuracy, assistive technology, device performance and supported release packaging require actual evidence.
+
+Existing equivalent documents remain canonical: `ARCHITECTURE.md`, `ROADMAP.md`, `TECHNICAL_DECISIONS.md`, `RISKS.md`, and `ACCEPTANCE_TESTS.md`. New audit/testing/command/journey/release docs link to these rather than copying their detailed conventions. Maintainer alone writes this roadmap's integration status and the ledger.
+
+## Historical roadmap and checkpoint evidence
+
+The following dated statements describe earlier checkpoints; they are retained for traceability and may be superseded by the audit and current source.
+
 Status: M0 and user-requested checkpoints M1A–M1C / M2A–M2D plus the user-requested milestone 3 manual timer/analysis are complete. The virtual Explorer has verified short/CFOP solving and exact-state Next Best Move with coded ergonomics, optional rotations, hints and playback. Persistent multi-solve events, physical capture, personalization, general public extended notation, and remaining broader M1–M9 gates are pending. Manual virtual timing is available; permanent history and physical measurements are separate. Fixed-white coaching does not complete color-neutral M4; unproven short solutions do not complete M3 optimality search. See the root README and milestone reports for current behavior.
 
 ## Delivery sequence

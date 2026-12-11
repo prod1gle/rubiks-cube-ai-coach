@@ -1,4 +1,63 @@
-# Proposed architecture
+# Architecture
+
+## Current implemented boundaries — December 10, 2026
+
+Base `f82d7da`; contract documentation/test slice P1-M02. This section describes the application that exists. The dated architecture proposal below is retained as history and does not establish implemented features. See [repository audit](REPOSITORY_AUDIT.md), [cube conventions](CUBE_CONVENTIONS.md), and [testing strategy](TESTING_STRATEGY.md) for evidence and remaining acceptance gates.
+
+The runtime is a React/TypeScript/Vite browser application plus a separately running loopback FastAPI service. SQLite stores local records. Vite development and preview proxy `/api` to the backend; the frontend production build alone does not provide a backend or a packaged offline installation. Node builds/serves frontend assets in the current commands; a backend-only packaged runtime remains release work. There is no current WebSocket session/event API or generic job manager.
+
+```mermaid
+flowchart LR
+    UI[React routes and workflow controllers] -->|validated HTTP requests| API[FastAPI routers]
+    API --> Engine[coach.cube canonical engine]
+    Engine -->|snapshots and verified plans| UI
+    UI --> Renderer[Three/Fiber interpolation or 2D fallback]
+    API --> Candidate[Bounded two-phase or CFOP worker]
+    Candidate -->|candidate notation| Engine
+    API --> DB[(SQLite recordings and practice)]
+    UI -->|explicit local capture| Vision[OpenCV sampling and observations]
+    Vision -->|uncertain proposal| API
+    API --> Facts[Deterministic analysis and approved coaching facts]
+    Facts -->|optional explicit opt-in| Ollama[Fixed loopback model adapter]
+```
+
+### Cube, notation and presentation contract
+
+`backend/src/coach/cube.py:CubeState` is the only production authority for puzzle state, reachability, notation, frame transformations, hash, metrics and renderer geometry. Schema 1 contains exactly `schema_version`, `cp/co/ep/eo`, and one of 24 proper `frame` strings. Fixed color identities use `URFDLB`; current-view facelets and canonical facelets are derived, not independently stored mutable truths. `state_hash` includes frame; `position_hash` excludes frame. Hashing uses deterministic schema serialization, not palette or engine-version labels. `cube-v2` adds public slice/wide tokens while retaining schema-1 state/hash compatibility. The metric is `HTM-outer-v1` (outer/wide 1, slice 2, whole-cube rotations 0); execution tokens/rotation counts remain separate. See the full convention tables for direction and coordinate semantics.
+
+`api/cube.py` validates strict request models and exposes stateless `/validate`, `/apply`, `/sequence`, `/plan`, `/scramble`, `/solve`, `/cfop`, `/next` and analysis operations. Responses include authoritative serialized state, both facelet views, solvedness/hashes, noncolor face labels, palette and 26 derived cubies. A plan binds `input_hash`, canonical sequence metrics and ordered transitions; each transition records before hash, token/inverse, cost/rotation, forward/inverse animation descriptors and exact next snapshot. Plans cap at 128 actions. Invalid full notation is rejected atomically. Random scrambles are legal move walks, not uniform random-state or competition scrambles.
+
+`src/api/cube.ts` defines TypeScript transport shapes and shallow `isSnapshot/isPlan` guards; those guards do not establish cube legality. `CubeController` serializes input, guards epochs/state binding and restores accepted snapshots for undo/replay. `CubeScene/CubeViewport` interpolate engine descriptors and provide reduced-motion/2D fallback; orbit never changes logical frame. Renderer transforms do not create accepted puzzle state. Lessons, trainer, analysis and replay reuse `useCube`, shared move/keyboard controls and the viewport instead of implementing new move math.
+
+### Solver, teaching and coaching contract
+
+Two-phase and genuine fixed-white CFOP are distinct candidate generators with bounded worker/admission policies. Coordinators replay candidate notation in `CubeState`, verify full/stage goals and protected slots, then build exact playback plans. Solutions bind input/result hashes, method, metric, search limits, verification and unproven optimality metadata. Short is not optimal; fixed-white stage recognition is not color-neutral support. Cancellation invalidates client adoption; server work can continue to its bounded timeout. No generic server cancellation/job protocol is claimed.
+
+`beginner/service.py` constructs nine connected prepared examples and checks a user's virtual attempt against stage/preservation predicates. The curriculum gives written physical guidance but is not a general layer-by-layer solver for arbitrary input. Browser completion records verified prepared exercises, not independent physical mastery. `training/catalog.py` reuses the CFOP registry/alternatives; current published trainer scope is 24 F2L insertions, 57 OLL and 21 PLL, not conventional 41 F2L labels.
+
+`recordings/analytics.py` replays every move/hash and validates event timing before deriving metrics and mathematical prerequisite checkpoints. Virtual monotonic input timestamps measure input events; animation speed, manual physical splits or camera observations cannot silently become exact turn/recognition/finger-trick measurements. Missing/uncertain timing withholds affected rates. Analysis branches start at the same exact recorded state and verify their declared goal; altered endpoints cannot reuse an original tail unchecked.
+
+`ai/service.py` builds deterministic fact/template candidates from actual saved virtual solves/practice. Optional `ai/provider.py` sends only eligible facts/selections to explicitly configured loopback Ollama, with bounded concurrency/time/response size; unknown pairs, malformed output and provider failures fall back. Model prose/new algorithms never become application truth. Core lessons, solving, timing and history do not require a model or internet.
+
+### Observations and timing contract
+
+`vision/scanning.py` samples nine fixed guide-aligned sticker interiors per user-captured face; six center samples calibrate Lab classification. Confidence is heuristic quality/margin/residual, not a probability. The `/api/vision/guide` top/right axes use the same outside-face row-major convention as engine geometry; preview is unmirrored. Captured/classified facelets remain observations until explicit user review and canonical legality validation. Legality proves reachability, not that the physical cube was observed correctly. User recapture/correction and raw manual facelet import remain available; automatic perspective detection and full camera-free sticker editing are not current capabilities.
+
+`vision/sessions.py` keeps append-only observations, explicit operator-confirmed transitions, gaps, resynchronizations and stop events separate. Reconstruction checks canonical before/after hashes; resynchronization recovers a state, not missing moves. A suspended/gap state requires recovery rather than fabricated continuity. `source`, clock IDs/timestamps and uncertainty remain evidence metadata. Camera response physical TPS/timing are unavailable; a single camera does not prove hidden turns or arbitrary fast solves.
+
+Virtual `TimerController` uses monotonic event times, accepted engine moves and completion replay. Physical `PhysicalTimer` deliberately records only operator-timed duration/inspection and clock-integrity notes; it cannot supply solvedness, moves, TPS or phase metrics. Practice inspection currently applies no +2/DNF. Physical results require an explicit save and remain separate from virtual averages. The optional `SolveVideoController` records silent browser-local clips only after consent; clips are temporary unless downloaded, and video review is manual.
+
+### Persistence, compatibility and privacy contract
+
+`storage/database.py` owns SQLite connections, foreign keys, WAL and transactional migrations 001–003. Migrations and markers commit atomically under `BEGIN IMMEDIATE`. Tables store immutable virtual recordings/events with hashes and versioned analyses, separate practice attempts, separate camera sessions/events, and separate physical stopwatch records. IDs retry idempotently only with matching content; conflicts reject changed immutable data. Derived analyses can be re-created under their version; dashboard eligibility labels exclude unsupported physical/camera/uncertain timing claims. No profiles/settings schema, general export/import/sync or spaced-repetition store exists yet.
+
+Default runtime DB is `backend/.data/cubecue.sqlite3`; `CUBECUE_DB_PATH` or `create_app(path)` selects another database. Importing `coach.main` constructs the default app and can initialize/migrate that database. P1-M03 `tests/conftest.py` now overrides the default DB environment before collection imports, then restores inherited configuration and cleans only its owned temporary directory. Explicit temporary database fixtures remain supported. Real subprocess regression cases prove module-import/default-factory isolation, explicit overrides, inherited/absent environment restoration and unchanged sentinel data; their copied production package also confines the negative failure path to temporary storage. Application runtime import behavior is unchanged. New contract tests import existing schema-1 frontend fixtures through real HTTP, retaining exact state/hash/facelet/geometry/transition semantics; only historic engine labels and palette colors are permitted to differ. No data migration is needed for this documentation/test change.
+
+HTTP CORS permits configured localhost development/preview origins and is not authentication. Frame sizes/strict inputs are bounded; no new telemetry or external upload is added. Local mutation authorization, dependency/privacy/license review, recoverable import/export, packaging and actual offline/upgrade/device/human evidence remain release gates. Do not treat the historical token/job/event proposals below as an implemented security boundary.
+
+## Historical architecture proposal and checkpoint notes
+
+The following November 2026 text records earlier intentions/checkpoint scope. Present-tense omissions and proposed directories/interfaces refer to that historical point; the current section above governs current implementation claims. In particular, public expanded notation, persistent virtual/physical/camera records, learning and optional coaching now exist; proposed WebSockets, generic live session commands, exact full-solve proof search, configurable color schemes and a standalone packaged runtime do not.
 
 Status: architecture baseline, November 12, 2026. M1A implements the application scaffold; M1B adds the authoritative engine in `backend/src/coach/cube.py`, stateless cube API adapters, and a derived 2D state inspector. The larger directory tree, persistent sessions, vision, and other future interfaces below remain proposed; implemented solver/coaching extensions are described in the checkpoint notes. See the root README and [cube conventions](CUBE_CONVENTIONS.md) for implemented behavior. The single engine module currently uses a 24-way frame string and fixed color identities; expanded notation and configurable color schemes are not yet implemented.
 

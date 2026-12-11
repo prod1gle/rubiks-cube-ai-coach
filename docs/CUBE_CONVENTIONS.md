@@ -4,7 +4,7 @@ Implemented in **`cubecue/backend/src/coach/cube.py`**, the only production impl
 
 ## Scope and canonical representation
 
-The model is an ordinary 3×3 with six distinct fixed-center color identities. Center sticker artwork orientation (supercubes), wide turns, slices, custom color schemes, solver search, persistent solve logs, and partial camera observations are outside 1B. Unsupported notation is rejected, never silently ignored.
+The model is an ordinary 3×3 with six distinct fixed-center color identities. Historically, milestone 1B excluded center artwork orientation (supercubes), wide turns, slices, custom color schemes, solver search, persistent solve logs, and partial camera observations. That is the 1B scope, not current application status: engine `cube-v2` now supports public wide/slice notation; verified solvers, local recording persistence and uncertain camera observations are separate consumers of this same engine. Supercube center artwork and custom color schemes remain unsupported. Unsupported notation is rejected, never silently ignored. See the [current architecture](ARCHITECTURE.md) for implemented boundaries.
 
 `CubeState` is an immutable, validated Python dataclass containing:
 
@@ -18,7 +18,7 @@ The model is an ordinary 3×3 with six distinct fixed-center color identities. C
 
 Canonical cubies always refer to the original center frame; the frame never changes their identities. All arrays are immutable tuples internally, even if the constructor is given lists. Serialization returns fresh arrays. No facelet array is stored alongside cubies: facelets are derived views, and imports are immediately converted into validated cubies plus frame.
 
-In the default grip, U is up, R right, F front, D down, L left, B back. Color identities are the uppercase characters `URFDLB`, not arbitrary sticker names. The display palette associates U with white, R red, F green, D yellow, L orange, B blue. Validation works on the identity letters, independently of display hex colors. A future scanner must explicitly map measured colors to these identities.
+In the default grip, U is up, R right, F front, D down, L left, B back. Color identities are the uppercase characters `URFDLB`, not arbitrary sticker names. The display palette associates U with white, R red, F green, D yellow, L orange, B blue. Validation works on the identity letters, independently of display hex colors. The guided scanner explicitly maps measured colors to these identities using six center samples; this does not change canonical state semantics or prove physical sticker accuracy.
 
 ## Coordinates and face orientations
 

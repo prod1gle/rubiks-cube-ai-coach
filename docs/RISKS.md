@@ -1,5 +1,22 @@
 # Technical risks and limitations
 
+## Current risk ownership — December 10, 2026
+
+The [audit](REPOSITORY_AUDIT.md) and [release checklist](RELEASE_CHECKLIST.md) supersede historical implementation-status statements below. These are open acceptance gaps, not fabricated defect reports. Maintainer owns prioritization and ledger status.
+
+| Risk / evidence | Severity | Owner / next gate |
+| --- | --- | --- |
+| API tests and module-level app import can initialize/migrate default user DB | P1 foundation risk | Architecture / P1-M03: isolate before collection/import; preserve user data. |
+| Parallel maintainer full regression produced five frontend test timeouts after author full suite passed | P2 reproducibility gap | Architecture / P1-M03: serialize checks, reproduce and fix root cause; no weakened assertions. |
+| Actual architecture docs contain stale proposed interfaces and missing-feature claims | P2 maintainability | Architecture / P1-M02: actual contracts separated from history and compatibility tested. |
+| Guided scanner fixed-grid alignment has no representative complete-scan dataset; tracking has separate pose/stability logic | P1 release evidence gap | Cube/vision lead / P2-M05–M06: reuse appropriate existing tracking primitives, benchmark supported capture and recovery. |
+| Full manual sticker entry, physical recovery and universal beginner solver remain incomplete | P1 product gap | Cube/education leads / P2-M06–M07, P3-M09. |
+| Timer/session/penalty/average, full F2L training, adaptation and data lifecycle scope remains partial | P1 product gap | Training/data lead / P5-M15–M18; preserve existing records and metric provenance. |
+| Human novice/expert, assistive technology, real-device performance and packaging evidence absent | P1 release gate | Product/QA/release leads / P6-M21, P7-M22–M23, P8-M24. |
+| Local CORS is not mutation authorization; comprehensive dependency/license/privacy review pending | P1 release review gap | Reliability/security lead / P7-M22. No claim of an exploited vulnerability from this audit. |
+
+## Historical risk assessment
+
 Status: planning assessment, November 12, 2026. Severity combines impact on correctness and delivery uncertainty. These are project-specific limits, not evidence of observed runtime failures.
 
 | Risk | Severity | Consequence | Planned control / acceptance gate |

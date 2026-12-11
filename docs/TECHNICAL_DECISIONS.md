@@ -1,5 +1,13 @@
 # Technical decisions
 
+## TD-14 — Evidence-specific acceptance and safe local execution
+
+December 10, 2026: preserve the existing React/FastAPI/SQLite stack and single Python engine. Reconcile old checkpoint reports with all 24 master milestones; never auto-promote historical completion. The maintainer alone owns current integration status in `EXECUTION_LEDGER.md` and `ROADMAP.md`. Reuse existing architecture/decisions/risk/acceptance docs rather than introduce parallel documents with the same purpose.
+
+Real implementation and independent review agents are available. Use explicit ownership and serialize shared-checkout writes because Git metadata is read-only under supplied sandbox permissions; identify candidates by base revision plus SHA-256 file hashes. No commit, worktree, deployment or publication is implied. Every candidate receives Reviewer 1 and separate maintainer review.
+
+Implementation dependencies and release evidence are distinct. Missing real-camera or human evidence keeps the affected parent/release gate open while independent local contract/math/timer slices may proceed through their own review. Serial aggregate checks avoid competing native solver and UI test workloads; preserve failed-run evidence and fix reproducibility rather than relaxing assertions. Test default storage must be isolated before app imports. A narrow browser smoke does not establish full E2E, human usability or production readiness.
+
 Status: architecture decisions, November 12, 2026. M1A implements the application scaffold; M1B implements the canonical engine in `coach.cube` and stateless API/2D inspector. M2A now implements the verified full-cube adapter described in TD-04; M2B implements fixed-white genuine CFOP in TD-05; M2C adds state-bound coaching and coded ergonomics in TD-11; sessions, exact full-solve optimality search, and public extended notation remain future work. See the root README, [cube conventions](CUBE_CONVENTIONS.md), and lockfiles for implemented details.
 
 ## TD-01 — One authoritative Python cube engine

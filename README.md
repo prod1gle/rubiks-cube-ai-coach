@@ -220,6 +220,18 @@ See [recording/analytics conventions and delivery evidence](docs/MILESTONE_3.md)
 
 ## Build, lint, and test
 
+After the locked installs, run the common local/CI quality gate:
+
+```sh
+python3.12 scripts/check.py
+```
+
+The runner checks installed Node 22.17+ (22.x) and backend Python 3.12, prints the selected tools, and runs frontend lint, tests and typecheck/build, then backend/script Ruff and the full backend tests **serially**. It stops at the first failure and never installs packages. Run it from any directory using its absolute path when needed. The initial concurrent frontend/backend run had five frontend timeouts; a standalone frontend rerun passed all 247 tests, but a later serial aggregate using the default three frontend workers still had two timeouts. Resource contention is a provisional diagnosis, not a proven cause. The common runner uses one frontend worker to reduce competition while retaining the same assertions and timeouts; the default optional npm test command still uses three. Avoid concurrent heavy suites while collecting baseline evidence.
+
+Backend `tests/conftest.py` selects an owned temporary default database before collection imports `coach.main`, overriding even an inherited `CUBECUE_DB_PATH` for the test process. Cleanup restores that environment value and removes only the owned temporary directory. Explicit temporary `create_app(path)` fixtures remain supported. This protects local practice records from module-import initialization/migrations. The GitHub workflow uses locked installs and the same serial runner; a configured workflow is not evidence that remote CI has run.
+
+The individual commands below remain available. Formatting verification and backend distribution builds are additional commands, outside the common runner; do not infer they passed from its success.
+
 From the repository root:
 
 ```sh

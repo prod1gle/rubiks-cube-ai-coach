@@ -1,0 +1,36 @@
+name: Local quality checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.17.1'
+          cache: npm
+          cache-dependency-path: cubecue/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12.3'
+      - name: Install pinned uv
+        run: |
+          python -m venv .tools
+          .tools/bin/python -m pip install uv==0.13.7
+      - name: Install locked dependencies
+        run: |
+          npm --prefix cubecue ci
+          .tools/bin/uv sync --locked --project cubecue/backend --python python3.12 --cache-dir .cache/uv
+      - name: Run the same serial checks as local development
+        run: python scripts/check.py
