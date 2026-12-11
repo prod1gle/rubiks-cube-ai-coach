@@ -1,14 +1,43 @@
 import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { plans, snapshots, solutions, cfopSolutions } from '../../test/cube-data'
 import type { ActiveTurn } from './CubeController'
 import { CubeExplorer } from './CubeExplorer'
+import { scanKey } from '../vision/scanTransfer'
+
+afterEach(() => sessionStorage.removeItem(scanKey))
 
 // Hold animation completion explicitly: state must not change until this callback.
 vi.mock('./CubeViewport', () => ({ default: ({ active, onFinish }: { active?: ActiveTurn; onFinish: (id: string) => void }) => <div data-testid="viewport"><button disabled={!active} onClick={() => { if (active) { onFinish(active.id); onFinish(active.id) } }}>Finish animation</button></div> }))
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
+
+it('revalidates manually entered facelets with the engine before adopting the transferred state', async () => {
+  sessionStorage.setItem(scanKey, JSON.stringify({ source: 'manual-entry', snapshot: snapshots.moved, reviewed: true }))
+  let finish!: (value: Response) => void
+  const request = vi.fn().mockResolvedValueOnce(response(snapshots.solved)).mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve }))
+  vi.stubGlobal('fetch', request)
+  render(<MemoryRouter initialEntries={['/cube-explorer?scan=latest']}><CubeExplorer /></MemoryRouter>)
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+  expect(request.mock.calls[1][0]).toBe('/api/cube/validate')
+  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ facelets: snapshots.moved.facelets })
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(snapshots.solved.facelets)
+  finish(response(snapshots.moved))
+  await waitFor(() => expect(screen.getByLabelText('Current facelets')).toHaveValue(snapshots.moved.facelets))
+  expect(screen.getByText(/Manually entered colors sent to the canonical engine/)).toBeVisible()
+  expect(screen.getByText(/no camera confidence or calibration is available/)).toBeVisible()
+})
+
+it('retains the accepted engine state when a manual transfer fails revalidation', async () => {
+  sessionStorage.setItem(scanKey, JSON.stringify({ source: 'manual-entry', snapshot: snapshots.moved, reviewed: true }))
+  const request = vi.fn().mockResolvedValueOnce(response(snapshots.solved)).mockResolvedValueOnce(response({ detail: { message: 'Cube import was rejected.' } }, 422))
+  vi.stubGlobal('fetch', request)
+  render(<MemoryRouter initialEntries={['/cube-explorer?scan=latest']}><CubeExplorer /></MemoryRouter>)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Cube import was rejected')
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(snapshots.solved.facelets)
+  expect(request.mock.calls[1][0]).toBe('/api/cube/validate')
+})
 async function start(...results: Response[]) {
   const request = vi.fn().mockResolvedValueOnce(response(snapshots.solved))
   results.forEach(result => request.mockResolvedValueOnce(result))

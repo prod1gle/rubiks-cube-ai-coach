@@ -19,6 +19,26 @@ async function begin(request: ReturnType<typeof vi.fn>) {
   await screen.findByTestId('camera-state')
   return user
 }
+it('does not start a camera session from manually entered colors or invent calibration', async () => {
+  sessionStorage.setItem(scanKey, JSON.stringify({ source: 'manual-entry', snapshot: fixture.start.snapshot, reviewed: true }))
+  const request = vi.fn()
+  vi.stubGlobal('fetch', request)
+  render(<MemoryRouter><CameraTracking /></MemoryRouter>)
+  expect(screen.getByText(/Your colors were entered manually/)).toBeVisible()
+  await userEvent.click(screen.getByLabelText(/Physical cube matches the reviewed scan/))
+  expect(screen.getByRole('button', { name: 'Begin camera session' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Observe current face' })).toBeDisabled()
+  expect(request).not.toHaveBeenCalled()
+})
+it('cannot use a later manual entry as a calibrated camera rescan', async () => {
+  const request = vi.fn().mockResolvedValue(response(fixture.start))
+  const user = await begin(request)
+  sessionStorage.setItem(scanKey, JSON.stringify({ source: 'manual-entry', snapshot: fixture.start.snapshot, reviewed: true }))
+  await user.click(screen.getByLabelText(/I verified physical alignment/))
+  expect(screen.getByRole('button', { name: 'Resynchronize from latest reviewed scan' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Confirm manual alignment' })).toBeEnabled()
+  expect(request.mock.calls.filter(([path]) => path.endsWith('/resync'))).toHaveLength(0)
+})
 it('never commits from observations, requires explicit single-action confirmation, and commits once', async () => {
   let n = 0
   const request = vi.fn().mockImplementation((path: string) => Promise.resolve(response(path === '/api/tracking' ? fixture.start : path.endsWith('/observe') ? fixture.observed[n++] : fixture.confirmed)))

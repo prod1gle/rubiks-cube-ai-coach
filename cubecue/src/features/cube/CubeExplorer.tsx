@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { readScan } from '../vision/scanTransfer'
+import { readCubeEntry } from '../vision/scanTransfer'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Box, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Pause, Play, Redo2, RefreshCw, ShieldCheck, Shuffle, Undo2 } from 'lucide-react'
 import { useCube } from './useCube'
@@ -13,7 +13,7 @@ import { saveRecording } from '../analysis/recording'
 
 export function CubeExplorer() {
   const { search } = useLocation()
-  const [scan] = useState(() => new URLSearchParams(search).get('scan') === 'latest' ? readScan() : undefined)
+  const [scan] = useState(() => new URLSearchParams(search).get('scan') === 'latest' ? readCubeEntry() : undefined)
   const view = useCube()
   const scanAdopted = useRef(false)
   const { snapshot, active, loading, planning, pending, history, cursor, paused, playing, error, lastAlgorithm, solving, controller } = view
@@ -48,8 +48,8 @@ export function CubeExplorer() {
       <div><p className="eyebrow">YOUR CUBE. EVERY POSSIBILITY.</p><h1 id="page-title">Cube Explorer</h1><p className="explorer-subtitle">Understand the cube, one turn at a time.</p></div>
       <span className="outline-badge"><ShieldCheck size={12} className="inline mr-2" aria-hidden="true" />Engine-verified · 3</span>
     </div>
-    <Link className="secondary-button scan-entry" to="/scan">Scan a physical cube →</Link>
-    {scan && <p className="analysis-help">Scanned facelets sent to the canonical engine for validation and adoption.</p>}
+    <Link className="secondary-button scan-entry" to="/scan">Enter or scan a physical cube →</Link>
+    {scan && <p className="analysis-help">{scan.source === 'manual-entry' ? 'Manually entered colors' : 'Scanned facelets'} sent to the canonical engine for validation and adoption. {scan.source === 'manual-entry' && 'Physical colors are user-reviewed; no camera confidence or calibration is available.'}</p>}
     {error && <div role="alert" className="engine-error">{error} {!snapshot && 'Start the backend and reconnect.'}</div>}
     {!snapshot ? <section className="panel engine-loading"><p role="status">{loading ? 'Connecting to your cube engine…' : 'No validated state is available.'}</p><button className="secondary-button" disabled={loading} onClick={() => void controller.reset()}><RefreshCw size={14} aria-hidden="true" />Reconnect to engine</button></section> : <>
       <div className="explorer-stage">

@@ -26,3 +26,18 @@ it('does not open automatically and stops a late permission grant after unmount'
   resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream)
   await waitFor(() => expect(stop).toHaveBeenCalledTimes(1))
 })
+it('stops a late permission grant after stopping for a manual-entry switch', async () => {
+  vi.stubGlobal('isSecureContext', true)
+  let resolve!: (value: MediaStream) => void
+  const getUserMedia = vi.fn(() => new Promise<MediaStream>(done => { resolve = done }))
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } })
+  const stop = vi.fn(), user = userEvent.setup()
+  render(<CameraTest />)
+  await screen.findByText(/Browser supports capture/)
+  await user.click(screen.getByRole('button', { name: 'Start' }))
+  await user.click(screen.getByRole('button', { name: 'Stop' }))
+  resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream)
+  await waitFor(() => expect(stop).toHaveBeenCalledTimes(1))
+  expect(screen.getByText('Camera stopped.')).toBeVisible()
+  expect(screen.queryByText(/Camera active/)).not.toBeInTheDocument()
+})
