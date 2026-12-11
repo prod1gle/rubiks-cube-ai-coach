@@ -17,25 +17,11 @@ from coach.cube import (
     compile_catalog_algorithm,
     format_sequence,
     inverse_sequence,
-    parse_sequence,
     rotation_sequence,
 )
+from coach.cube import simplify_sequence as simplify
 
 VERSION = "alternatives-1"
-
-
-def simplify(word):
-    """Combine adjacent turns of the same face; no frontend move rules exist."""
-    from coach.cube import Move
-
-    result = []
-    for move in parse_sequence(word):
-        turns = move.turns
-        if result and result[-1].face == move.face:
-            turns = (result.pop().turns + turns) % 4
-        if turns:
-            result.append(Move(move.face, turns))
-    return format_sequence(result)
 
 
 def costs(word):

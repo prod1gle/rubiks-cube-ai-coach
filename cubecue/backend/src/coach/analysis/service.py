@@ -9,7 +9,6 @@ from coach.coaching.ergonomics import metrics
 from coach.coaching.service import recommend
 from coach.cube import (
     CubeError,
-    Move,
     format_sequence,
     inverse_sequence,
     parse_sequence,
@@ -17,6 +16,7 @@ from coach.cube import (
     reference_sequence,
     sequence_info,
 )
+from coach.cube import simplify_sequence as simplify
 
 
 def display(state):
@@ -104,19 +104,6 @@ def meets(state, goal):
     if goal["kind"] == "f2l":
         return p["cross"] and all(p["pairs"][s] for s in goal["slots"])
     return p["solved" if goal["kind"] == "solve" else goal["kind"]]
-
-
-def simplify(word):
-    """Adjacent same-axis-token cancellation only; engine rechecks its endpoint."""
-    result = []
-    for move in parse_sequence(word):
-        if result and result[-1].face == move.face:
-            turns = (result.pop().turns + move.turns) % 4
-            if turns:
-                result.append(Move(move.face, turns))
-        else:
-            result.append(move)
-    return format_sequence(result)
 
 
 def staged_words(start, goal, ranking):

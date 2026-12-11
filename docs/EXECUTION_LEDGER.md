@@ -19,7 +19,7 @@ Dependencies below describe the initial preferred sequence; implementation prere
 | P1-M01 audit | repository access | architecture / reviewer | VERIFIED | Exact audit approved by Reviewer 1 and maintainer; see reviews/P1-M01.md and acceptance below. |
 | P1-M02 contracts | M01 | architecture / reviewer | VERIFIED | Exact five hashes approved by Reviewer1; maintainer actual diff +147 tests +baseline full regression accepted. |
 | P1-M03 reproducibility | M02 | architecture / reviewer | VERIFIED | Exact8file independent approval; maintainer fresh locked setup and full aggregate pass; see acceptance below. |
-| P2-M04 engine | M02, M03 | cube_math / reviewer | READY | Existing engine/reference tests preserved; shared simplification and3000seeded legal states planned. |
+| P2-M04 engine | M02, M03 | cube_math / reviewer | VERIFIED | Reviewer1 approved exact6files; maintainerfull2546backend/247frontend PASS, integrated172tests PASS. |
 | P2-M05 vision | M04 | unassigned | NOT_STARTED | Controlled fixtures and real-device evidence are distinct gates. |
 | P2-M06 scanning | M05 | unassigned | NOT_STARTED | Exact-state manual/camera recovery and human orientation testing. |
 | P2-M07 solvers | M04, M06 | unassigned | NOT_STARTED | Existing two-phase/CFOP replay, methods, cancellation, beginner method. |
@@ -113,3 +113,35 @@ Reviewer1 APPROVE exact eight hashes in reviews/P1-M03.md, including final DEV_C
 Decision VERIFIED: reviewed content integrated in shared checkout; phase1 all3milestones accepted. Existing optional3worker timing sensitivity and provisional cause remain QA/P7-M22 follow-up; standard one-worker serial gate passed repeatedly including fresh environment. Hosted CI, browser E2E, camera/human/device/security/packaging release gates remain open. No release readiness claim. Next dependency-ready milestone P2-M04.
 
 Git checkpoint: dedicated branch codex/roadmap-foundations created safely after successful origin fetch; origin/main and startingHEAD had no divergence. User authorized periodic commits/pushes. Checkpoint acceptedP1M01–M03 now, verify remote receipt and CI, record exact commit/hash; no forcepush/deploy. Subsequent milestone checkpoint follows same review gates.
+
+
+## Checkpoint and P2-M04 assignment
+
+P1 checkpoint committed6e5334085b08eed66ef6db2d764ac6ae01ea142d and pushed successfully to origin/codex/roadmap-foundations; local/remote hashes match, clean at push. GitHub workflow run48685475113 started for that exact commit, statusIN_PROGRESS when first checked: https://github.com/prod1gle/rubiks-cube-ai-coach/actions/runs/48685475113. Watch in current session; no deployment.
+
+M04 BASE exact6e5334085b08eed66ef6db2d764ac6ae01ea142d, prerequisitesM01/M02/M03 VERIFIED. Specialistcube_math, Reviewer1reviewer, maintainerroot. Isolatedbranchcodex/p2-m04-engine in /private/tmp/cubecue-p2-m04-engine. Allowed source paths: backend/src/coach/cube.py, analysis/service.py, cfop/alternatives.py, vision/scanning.py (authoritative FACES import only), new tests/test_cube_properties.py; docs/CUBE_CONVENTIONS.md limited engine acceptance/simplification notes. Protected fixtures/manifests/locks/otherfeatures, all ledger/roadmap, rootmaincheckout. Reuse immutableengine/parser/_moves and frozen independentcubejs/reference tests, existing simplified-result callers. Consolidate adjacent identical-action simplification through typed enginefunction and compatible imports, preserving original executed metrics. Add3000distinctdirectlegalcubie states with fixedseed and all24frames/mixed54actions, roundtrip/inverse/parser/hash/simplification checks plus malformed/typed input and deterministic public randommove scramble validation. No globaloptimality/randomstate claim. No unrelated rewrites/migrations. Implementer targetedchecks+handoff, independent exactdiff review/rework, maintainer full aggregate and integration required. No commit/push by implementer; maintainer owns approved checkpointing.
+
+
+### P1 GitHub check result
+
+GitHub run48685475113 completed SUCCESS for pushed6e5334085b08eed66ef6db2d764ac6ae01ea142d, verified using gh run view (statuscompleted/conclusionsuccess). This is actual hosted Ubuntu workflow evidence in addition to local fresh-cache setup. Link: https://github.com/prod1gle/rubiks-cube-ai-coach/actions/runs/48685475113. It does not certify camera/device/human/release gates.
+
+
+### M04 implementation handoff
+
+Isolatedcandidate six-file manifestSHA2566fdcd31ad900abfc83f186d81e71b879fa65ee785186683a245bc155d6a24221 on base6e53340; files cube.py, analysis/service.py, cfop/alternatives.py, vision/scanning.py, tests/test_cube_properties.py, docs/CUBE_CONVENTIONS.md. Scope exactly allowed. Reused _moves/parser/formatter; aliases preserve existing simplify callers, no state/schema/metric/version/fixture/dependency changes. Scanner imports canonicalFACES. Independent golden cubejs/sticker matrices retained.
+
+Author final25newtests PASS15.08s; corpus3000distinctdirectlegalpositions seed0xC0BE04 all24frames/all54actions, exact plan replay, conversions/hash/inverse/simplification and malformed/typed inputs;100deterministic20outerturnscrambles. Existing nine-file consumer/engine suite1738PASS82.89s; entirebackendRuff/diffcheckPASS. Two new brittle docstring wording assertions were removed after maintainer test-credibility feedback; substantive scramble assertions remain and existing tests unchanged. Reviewer independently inspected finalexactdiff/hash and is running targeted new+independent-oracle/consumer checks, session61496. Root will run fullaggregate only after independent targeted completion to avoid contention, then integrate exactapprovedfiles and checkpoint/push. No M04 acceptance yet.
+
+
+## P2-M04 maintainer acceptance and integrated verification
+
+Reviewer1 APPROVE exact six-file hashes in reviews/P2-M04.md plus supplemental DEV_COMMANDS7f65dc3eae98847fab3c1b082e9abab6a9383c20e22a2707693ced52315c7a46. Maintainer independently read whole production/newtests/doc diff, verified baseline compatibility, reuse and original executed metric separation. Full configured aggregate run in isolated candidate worktree PASS exit0:247frontend/52.40s,2546backend/112.63s, all configured ESLint/Ruff/typecheck/build gates. Log/private/tmp/cubecue-m04-maintainer-check.log. No snapshot/lock/migration/renderer contract change, no mathematical optimality or real-camera claim.
+
+Maintainer verified root integration targets had no local changes, copied ONLY six exact approvedfiles with before/after SHA256 checks, and reran integrated newproperties+contracts+cubeAPI+animation+vision:172PASS12.16s exit0; fullbackendRuff/diffcheckPASS. Rootruntime imports now use the same reviewed helper via both legacyaliases, and scannerfaceorder matchesengine. All M04 criteria met through retained independentoracle/illegal-state/allgrip tests plus3000distinctseededcorpus. Decision VERIFIED on exact integrated hashes; next checkpoint commit/push and watchCI.
+
+## Next scoped milestone refinement — P2-M05a
+
+M05explicitly requires camera-free manual workflows. First implement reviewed submilestoneM05a 'Manual fallback and observation provenance', reusing the existing scanreview/editor/API to provide complete manual6faceentry. This is the same manual-entry component that laterM06willreuse, without auto-accepting M06. Existing fixed-grid camera capture remains available; M05b sharedperspective/detection/stability and actual supported-device/accuracy benchmarks remain open. ParentM05 is not VERIFIED until full criteria pass. This ordering preserves the mandatory manual core while real-camera evidence is unavailable; no user goal or review gate is waived.
+
+ProposedM05a acceptance afterM04checkpoint: /scan offers immediate manual entry with48unknowns+fixedcenters, existing canonicalorientationguide, noncolorlabels, completionblocking, selectivecorrection/undo and review invalidation, enginelegalityvalidation, errorsretaininput, stale/cancel/unmountsafe. Sharedstickereditor avoids copyingcameraUI. Discriminated manual-entry/camera-scan transfer: manual data has no calibration/confidence and cannotenablecamera-session creation or calibrated resync; legacycamera transfers still work. Explorer reads either source but revalidates facelets throughengine. No backendmath/storage migration or newstack. Tests include no-camera/denialfallback, incomplete/legal/impossible data, recovery/undo, stalevalidation, storagefailure, legacycompatibility and trackingexclusion; maintainertests actual built-app manual→verifiedsolve without camera. Full physical/novice/device acceptance remains open. Await exact assignment/worktree aftercheckpoint.

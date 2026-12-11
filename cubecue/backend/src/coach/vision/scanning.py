@@ -10,10 +10,9 @@ import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from coach.analysis.service import display
-from coach.cube import CubeError, CubeState
+from coach.cube import FACES, CubeError, CubeState
 
 VERSION = "guided-lab-1"
-FACES = "URFDLB"
 # Looking directly at each face, not at a mirrored selfie preview.
 ORIENTATIONS = {
     "U": ("B", "R"),

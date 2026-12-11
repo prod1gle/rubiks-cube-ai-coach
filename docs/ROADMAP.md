@@ -4,7 +4,7 @@
 
 The 24 IDs in `CODEX_MASTER_PROMPT.md` supersede the historical numbering below. Current acceptance lives in [the execution ledger](EXECUTION_LEDGER.md); old delivery reports establish reuse candidates, not new gate approval. The [audit](REPOSITORY_AUDIT.md) reconciles implementation and gaps. No wholesale rewrite is authorized.
 
-Current accepted scope: P1-M01, P1-M02 and P1-M03, with exact review records and full regression evidence in the ledger. Next dependency-ready milestone is P2-M04; the remaining feature/release gates are open.
+Current accepted scope: P1-M01, P1-M02, P1-M03 and P2-M04, with exact review records and full regression evidence in the ledger. Next scoped work is P2-M05a manual fallback and observation provenance; M05 detection/stability/device evidence and the remaining feature/release gates are open.
 
 Every milestone requires specialist discovery/implementation, independent Reviewer 1, rework, separate maintainer review, regression and integrated evidence. Assignment records include exact base and candidate content hashes when commits are unavailable. Preserve old reports and review iterations.
 

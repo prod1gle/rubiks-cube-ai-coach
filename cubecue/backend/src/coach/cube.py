@@ -345,6 +345,24 @@ def inverse_sequence(sequence: str | Sequence[Move]) -> str:
     return format_sequence(tuple(move.inverse() for move in reversed(_moves(sequence))))
 
 
+def simplify_sequence(sequence: str | Sequence[Move]) -> str:
+    """Combine adjacent identical actions, preserving the complete state and grip.
+
+    Validate the full input before reducing it. This is a local cancellation,
+    not a shortest-sequence search; rotations never commute past face turns.
+    Executed counts still belong to the original sequence, not this result.
+    """
+    result: list[Move] = []
+    for move in _moves(sequence):
+        if result and result[-1].face == move.face:
+            turns = (result.pop().turns + move.turns) % 4
+            if turns:
+                result.append(Move(move.face, turns))
+        else:
+            result.append(move)
+    return format_sequence(result)
+
+
 def htm_count(sequence: str | Sequence[Move]) -> int:
     """Outer-equivalent HTM: outer/wide=1, slice=2, whole grip=0; doubles same cost."""
     return sum(0 if m.is_rotation else 2 if m.face in "MES" else 1 for m in _moves(sequence))

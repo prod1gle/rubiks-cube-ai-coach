@@ -213,3 +213,45 @@ Renderer descriptors rotate 9 visible cubies for an outer face, 17 for a wide tu
 The Explorer defaults to the user-supplied physical-QWERTY layout. Shift does not modify its explicit mappings, and the direct quarter/prime/double move buttons are independent. 3/4 decrease/increase left-side layer width; 7/8 increase/decrease right-side width, bounded to 1–2 for 3×3. The affected side keys and displayed labels update together; Space resets widths. These `<`/`>` selectors adjust layers, not camera or playback. Their meaning was checked against the [upstream virtual key-map implementation](https://github.com/cs0x7f/cstimer/blob/master/src/js/twisty/twistynnn.js); binding data comes from the user's image, and no upstream implementation code is incorporated. Face-letter shortcuts remain an explicit alternative.
 
 Shortcuts ignore text/select/contenteditable fields, IME composition, held-key repeats and browser modifier combinations. Ctrl/Command Z and redo work outside editing fields. Physical key positions take precedence over translated characters. Keyboard opt-out does not disable clickable move controls. Layer-selection refs update synchronously before queued key moves; all actual transformations still come from the backend.
+
+## Shared simplification and seeded engine checks (P2-M04)
+
+`coach.cube.simplify_sequence` owns adjacent identical-action cancellation. It accepts
+notation strings or lists/tuples of validated `Move` objects, just like the existing
+format/inverse/count helpers. Notation input passes the original parser, character
+and group limits; typed input retains the existing Move-list validation. Both
+enforce the 2,048-action limit before reduction. A cancelling prefix never hides
+malformed trailing notation or allows an over-limit input.
+
+Only consecutive tokens with the same normalized action combine modulo four;
+cancellations can expose another adjacent pair. This applies to outer, wide,
+slice and whole-grip actions. It preserves both physical position and final grip.
+It never commutes turns, removes a rotation across a face turn, proves a shortest
+sequence, or rewrites recorded events. The former `analysis.service.simplify` and
+`cfop.alternatives.simplify` names import this same function for compatibility.
+
+Executed HTM, action and rotation counts still describe the original input.
+For example, `M M' Rw2 Rw2 x` executes 6 HTM, four non-grip actions and one grip
+rotation even though its simplified equivalent is `x` with 0 HTM. Schema-1
+serialization, engine version, hashes, saved records and API results are unchanged.
+The scanner imports the engine's face-order constant rather than defining a copy.
+
+The deterministic `tests/test_cube_properties.py` tier uses seed `0xC0BE04` and
+3,000 distinct directly sampled legal cubie positions, balanced twists/flips and
+matched permutation parity. It covers all 24 frames and all 54 supported action
+variants across mixed sequences; checks full-state simplification, inverse,
+parser/JSON/facelet conversions, frame-sensitive hashes and exact transition-plan
+replay; and checks malformed/programmatic inputs and original limits. A separately
+injected seeded RNG tests 100 twenty-turn outer-face scrambles without changing
+runtime `SystemRandom` or the honest random-move-walk description.
+
+These properties complement the frozen independent cubejs corpus and sticker-matrix
+vectors above. Self-consistent round trips alone do not establish mathematical
+correctness, uniform random-state scrambling, solver optimality, camera accuracy,
+or human usability. No golden fixtures or existing tests are replaced.
+
+Run from the repository root with the installed backend environment:
+
+```sh
+cubecue/backend/.venv/bin/python -m pytest cubecue/backend/tests/test_cube_properties.py -q
+```
