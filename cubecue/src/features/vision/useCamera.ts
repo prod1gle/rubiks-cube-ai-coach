@@ -9,9 +9,13 @@ export function cameraError(error: unknown) {
   const name = error instanceof DOMException ? error.name : ''
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'Camera permission denied. Allow camera access in this site’s browser settings, then retry.'
   if (name === 'NotFoundError') return 'No camera found. Connect a webcam and retry.'
+  if (name === 'OverconstrainedError') return 'The selected camera is unavailable. Reconnect it and retry, or start a new scan with another camera.'
   if (name === 'NotReadableError') return 'The camera is busy or unavailable. Close other camera apps and retry.'
   return error instanceof Error ? error.message : 'Camera capture failed. Check browser permissions and retry.'
 }
+
+export interface CameraSource { deviceId?: string; streamId: number }
+interface CameraDevice { deviceId: string; label: string }
 
 type CameraFrame = { image: string; at_ms: number }
 
@@ -71,8 +75,35 @@ export async function collectFreshFrames(source: HTMLVideoElement, signal: Abort
 /** The user starts capture explicitly. Streams and late grants close on exit. */
 export function useCamera() {
   const video = useRef<HTMLVideoElement>(null)
-  const stream = useRef<{ media: MediaStream; lifetime: AbortController } | undefined>(undefined)
-  const generation = useRef(0)
+  const stream = useRef<{ media: MediaStream; lifetime: AbortController; source: CameraSource } | undefined>(undefined)
+  const generation = useRef(0), enumeration = useRef(0), mounted = useRef(false)
+  const [devices, setDevices] = useState<CameraDevice[]>([]), [deviceProblem, setDeviceProblem] = useState(''), [refreshing, setRefreshing] = useState(false)
+  const cancelEnumeration = useCallback(() => { enumeration.current++ }, [])
+  const refreshDevices = useCallback(async () => {
+    const id = ++enumeration.current
+    if (!mounted.current) return
+    if (cameraSupport() || !navigator.mediaDevices.enumerateDevices) {
+      setRefreshing(false)
+      setDeviceProblem('Camera selection is unavailable in this browser. You can still try the automatic camera or enter colors by hand.')
+      return
+    }
+    setRefreshing(true)
+    try {
+      const available = await navigator.mediaDevices.enumerateDevices()
+      if (!mounted.current || id !== enumeration.current) return
+      const unique = new Map<string, CameraDevice>()
+      for (const device of available) {
+        if (device.kind === 'videoinput' && device.deviceId && !unique.has(device.deviceId)) {
+          unique.set(device.deviceId, { deviceId: device.deviceId, label: device.label || `Camera ${unique.size + 1}` })
+        }
+      }
+      setDevices([...unique.values()]); setDeviceProblem('')
+    } catch {
+      if (mounted.current && id === enumeration.current) setDeviceProblem('The camera list could not be refreshed. Retry, use the automatic camera, or enter colors by hand.')
+    } finally {
+      if (mounted.current && id === enumeration.current) setRefreshing(false)
+    }
+  }, [])
   const [status, setStatus] = useState('Checking browser support…'), [error, setError] = useState(''), [running, setRunning] = useState(false), [opening, setOpening] = useState(false)
   const release = useCallback(() => {
     generation.current++
@@ -85,6 +116,10 @@ export function useCamera() {
   const stop = useCallback(() => { release(); setRunning(false); setOpening(false); setStatus('Camera stopped.') }, [release])
   useEffect(() => {
     let live = true
+    mounted.current = true
+    queueMicrotask(() => { if (live) void refreshDevices() })
+    const changed = () => { void refreshDevices() }
+    navigator.mediaDevices?.addEventListener?.('devicechange', changed)
     const permissionGeneration = generation.current
     const unsupported = cameraSupport()
     const check = async () => {
@@ -94,22 +129,29 @@ export function useCamera() {
     void check().then(v => { if (live && generation.current === permissionGeneration) setStatus(v) })
     const hidden = () => { if (document.hidden) stop() }
     document.addEventListener('visibilitychange', hidden)
-    return () => { live = false; release(); document.removeEventListener('visibilitychange', hidden) }
-  }, [release, stop])
-  const start = async () => {
+    return () => { live = false; mounted.current = false; cancelEnumeration(); release(); document.removeEventListener('visibilitychange', hidden); navigator.mediaDevices?.removeEventListener?.('devicechange', changed) }
+  }, [release, stop, refreshDevices, cancelEnumeration])
+  const start = async (deviceId?: string) => {
     stop(); const id = generation.current; setError('')
     const unsupported = cameraSupport()
     if (unsupported) { setError(unsupported); return }
     setOpening(true); setStatus('Waiting for camera permission…')
     try {
-      const next = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: { ideal: 'environment' } }, audio: false })
+      const next = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }) }, audio: false })
       if (id !== generation.current) { next.getTracks().forEach(track => track.stop()); return }
-      stream.current = { media: next, lifetime: new AbortController() }
+      const track = next.getVideoTracks()[0]
+      const settings = track?.getSettings?.() ?? {}
+      if (deviceId && settings.deviceId && settings.deviceId !== deviceId) {
+        next.getTracks().forEach(track => track.stop())
+        throw new Error('The selected camera was not opened. Reconnect it and retry; another camera will not be substituted.')
+      }
+      stream.current = { media: next, lifetime: new AbortController(), source: { deviceId: settings.deviceId || deviceId || undefined, streamId: id } }
       next.getVideoTracks().forEach(track => track.addEventListener('ended', () => { if (stream.current?.media === next) { stop(); setError('Camera disconnected. Reconnect and start again; recapture any affected face.') } }, { once: true }))
       if (!video.current) throw new Error('Camera preview unavailable. Retry capture.')
       video.current.srcObject = next; await video.current.play()
       if (id !== generation.current) return
-      setRunning(true); setStatus('Camera active · unmirrored square crop · audio disabled.')
+      setRunning(true); setStatus(`Camera active${settings.width && settings.height ? ` · ${settings.width} × ${settings.height}` : ''} · unmirrored square crop · audio disabled.`)
+      void refreshDevices()
     } catch (e) { if (id === generation.current) { stop(); setError(cameraError(e)) } }
     finally { if (id === generation.current) setOpening(false) }
   }
@@ -117,7 +159,7 @@ export function useCamera() {
     const source = video.current
     if (!source || !running || !stream.current) throw new Error('Wait for a live, sharp camera preview before capturing.')
     const at_ms = performance.now()
-    return { image: frameImage(source), at_ms }
+    return { image: frameImage(source), at_ms, source: stream.current.source, signal: stream.current.lifetime.signal }
   }
   const captureBurst = async (request: AbortSignal) => {
     const source = video.current
@@ -129,11 +171,11 @@ export function useCamera() {
     try {
       const frames = await collectFreshFrames(source, signal)
       signal.throwIfAborted()
-      return { frames, signal }
+      return { frames, signal, source: active.source }
     } catch (error) {
       if (active.lifetime.signal.aborted) throw new Error('The camera stopped before this face was captured. Restart the camera and try again.', { cause: error })
       throw error
     }
   }
-  return { video, status, error, running, opening, start, stop, capture, captureBurst }
+  return { video, status, error, running, opening, start, stop, capture, captureBurst, devices, deviceProblem, refreshing, refreshDevices }
 }

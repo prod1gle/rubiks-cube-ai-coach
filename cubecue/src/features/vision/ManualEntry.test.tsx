@@ -8,7 +8,7 @@ import { GuidedScan } from './GuidedScan'
 import { readCubeEntry, readScan, scanKey } from './scanTransfer'
 
 const camera = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), error: '', running: false }))
-vi.mock('./useCamera', () => ({ useCamera: () => ({ video: { current: null }, status: 'Camera not started', error: camera.error, running: camera.running, opening: false, start: camera.start, stop: camera.stop, capture: () => ({ image: 'CONTROLLED TEST IMAGE', at_ms: 100 }) }) }))
+vi.mock('./useCamera', () => ({ useCamera: () => ({ video: { current: null }, status: 'Camera not started', error: camera.error, running: camera.running, opening: false, devices: [], deviceProblem: '', refreshing: false, refreshDevices: vi.fn(), start: camera.start, stop: camera.stop, capture: () => ({ image: 'CONTROLLED TEST IMAGE', at_ms: 100, source: { deviceId: 'fixture-camera', streamId: 1 }, signal: new AbortController().signal }) }) }))
 const guide = { orientations: { U: { top: 'B', right: 'R' }, R: { top: 'U', right: 'B' }, F: { top: 'U', right: 'R' }, D: { top: 'F', right: 'R' }, L: { top: 'U', right: 'F' }, B: { top: 'U', right: 'L' } } }
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
 beforeEach(() => { sessionStorage.clear(); camera.start.mockReset(); camera.stop.mockReset(); camera.error = ''; camera.running = false })

@@ -8,6 +8,7 @@ import type { CubeEntryTransfer, StickerObservation } from './scanTransfer'
 import { StickerEditor } from './StickerEditor'
 import type { FaceOrientation } from './StickerEditor'
 import { useCamera } from './useCamera'
+import type { CameraSource } from './useCamera'
 
 interface Samples { samples: { lab: number[]; quality: number }[]; quality: number; version: string; capture_method?: 'detected'; stable_frames?: number }
 export interface Classification { version: string; facelets: string; calibration: Record<string, number[]>; observations: StickerObservation[]; confidence_kind: string; minimum_confidence: number }
@@ -50,9 +51,10 @@ async function analyzeBurst(frames: { image: string; at_ms: number }[], captureS
 }
 
 export function GuidedScan() {
-  const { video, status: cameraStatus, error: cameraProblem, running, opening, start: startCamera, stop: stopCamera, capture: captureFrame, captureBurst } = useCamera()
+  const { video, status: cameraStatus, error: cameraProblem, running, opening, start: startCamera, stop: stopCamera, capture: captureFrame, captureBurst, devices, deviceProblem, refreshing, refreshDevices } = useCamera()
   const navigate = useNavigate()
   const [mode, setMode] = useState<'camera' | 'manual'>('camera')
+  const [selectedDevice, setSelectedDevice] = useState(''), [scanSource, setScanSource] = useState<CameraSource>()
   const [captureMethod, setCaptureMethod] = useState<CaptureMethod>('aligned')
   const [guide, setGuide] = useState<{ orientations: Record<string, FaceOrientation> }>()
   const [face, setFace] = useState('U')
@@ -68,6 +70,8 @@ export function GuidedScan() {
   const draft = drafts[mode], manual = mode === 'manual'
   const busy = pending !== ''
   const missing = [...draft.facelets].filter(color => color === '?').length
+  const hasCaptures = Object.keys(captures).length > 0
+  const cannotRestart = hasCaptures && !scanSource?.deviceId
   const canReview = !!guide && draft.facelets.length === 54 && missing === 0
 
   useEffect(() => {
@@ -80,6 +84,17 @@ export function GuidedScan() {
   const chooseMode = (next: 'camera' | 'manual') => {
     if (next === mode) return
     invalidate(); stopCamera(); setError(''); setMode(next)
+  }
+  const newCameraScan = () => {
+    invalidate(); stopCamera(); setCaptures({}); setScanSource(undefined); setProposal(undefined); setFace('U'); setError('')
+    setDrafts(values => ({ ...values, camera: { facelets: '', corrected: [], undo: [] } }))
+  }
+  const chooseDevice = (deviceId: string) => {
+    cancelRequest(); stopCamera(); setSelectedDevice(deviceId); setError('')
+  }
+  const startScanCamera = () => {
+    if (cannotRestart) return
+    void startCamera(scanSource?.deviceId || selectedDevice || undefined)
   }
   const chooseCaptureMethod = (next: CaptureMethod) => {
     if (next === captureMethod) return
@@ -107,25 +122,38 @@ export function GuidedScan() {
     invalidate()
     setDrafts(values => ({ ...values, [mode]: { ...previous, undo: values[mode].undo.slice(0, -1) } }))
   }
+  const checkSource = (source: CameraSource) => {
+    if (scanSource && (scanSource.deviceId ? source.deviceId !== scanSource.deviceId : source.streamId !== scanSource.streamId)) {
+      throw new Error('This capture came from another camera. Start a new camera scan to keep color calibration consistent.')
+    }
+  }
   const capture = () => void run(captureMethod === 'detected' ? 'Hold still while three camera frames are checked…' : 'Sampling the aligned grid…', async signal => {
     let observation: unknown
     let preview: string
+    let source: CameraSource
+    let lifetime: AbortSignal
     if (captureMethod === 'detected') {
       const burst = await captureBurst(signal)
       signal.throwIfAborted()
       burst.signal.throwIfAborted()
+      source = burst.source; lifetime = burst.signal
+      checkSource(source)
       observation = await analyzeBurst(burst.frames, burst.signal)
       if (burst.signal.aborted) return
       preview = burst.frames[burst.frames.length - 1].image
     } else {
       const frame = captureFrame()
       preview = frame.image
+      source = frame.source; lifetime = frame.signal
+      checkSource(source)
       observation = await library<unknown>('/vision/sample', { image: frame.image }, 'POST', signal)
     }
-    if (signal.aborted) return
+    if (signal.aborted || lifetime.aborted) return
+    checkSource(source)
     if (!isSamples(observation) || (captureMethod === 'detected' && (observation.capture_method !== 'detected' || observation.stable_frames !== 3))) {
       throw new Error('Camera sampling returned an incomplete result. Try this face again.')
     }
+    setScanSource(current => current ?? source)
     setCaptures(values => ({ ...values, [face]: { observation, preview, method: captureMethod } }))
     setProposal(undefined); setValid(undefined); setReviewed(false)
     const next = faces.find(candidate => candidate !== face && !captures[candidate])
@@ -169,8 +197,17 @@ export function GuidedScan() {
         <p>Use diffuse lighting and keep hands away from stickers.</p>
         <p className="analysis-help">Camera frames go only to your local API for sampling. Audio is disabled. The preview is unmirrored.</p>
         <p role="status">{cameraStatus}</p>
+        <label>Camera<select aria-label="Camera" value={selectedDevice} disabled={opening || busy || hasCaptures} onChange={event => chooseDevice(event.target.value)}>
+          <option value="">Automatic camera</option>
+          {selectedDevice && !devices.some(device => device.deviceId === selectedDevice) && <option value={selectedDevice}>Selected camera (currently unavailable)</option>}
+          {devices.map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
+        </select></label>
+        <button disabled={refreshing} onClick={() => void refreshDevices()}>{refreshing ? 'Refreshing cameras…' : 'Refresh cameras'}</button>
+        {deviceProblem && <p role="status">{deviceProblem}</p>}
+        {hasCaptures && <p className="analysis-help">{cannotRestart ? 'This browser did not identify the camera. Finish on the current stream, or start a new camera scan before reopening it.' : 'Captured colors stay linked to the same camera when you stop and restart. To change cameras, start a new camera scan.'}</p>}
+        {hasCaptures && <button onClick={newCameraScan}>Start a new camera scan (clear captured faces)</button>}
         <div className="hint-actions">
-          <button className="primary-button" disabled={opening || busy} onClick={() => void startCamera()}>{opening ? 'Requesting camera…' : 'Start camera'}</button>
+          <button className="primary-button" disabled={opening || busy || cannotRestart} onClick={startScanCamera}>{opening ? 'Requesting camera…' : 'Start camera'}</button>
           <button disabled={!running && !opening} onClick={() => { cancelRequest(); stopCamera() }}>Stop camera</button>
         </div>
         {cameraProblem && <p role="alert" className="engine-error">{cameraProblem} You can enter the colors without a camera.</p>}

@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import cube from '../../test/cube-fixtures.json'
 import { GuidedScan } from './GuidedScan'
 import { scanKey } from './scanTransfer'
-vi.mock('./useCamera', () => ({ useCamera: () => ({ video: { current: null }, status: 'Synthetic test camera', error: '', running: true, opening: false, start: vi.fn(), stop: vi.fn(), capture: () => ({ image: 'EXPLICIT-SYNTHETIC-FRAME', at_ms: 100 }) }) }))
+vi.mock('./useCamera', () => ({ useCamera: () => ({ video: { current: null }, status: 'Synthetic test camera', error: '', running: true, opening: false, devices: [], deviceProblem: '', refreshing: false, refreshDevices: vi.fn(), start: vi.fn(), stop: vi.fn(), capture: () => ({ image: 'EXPLICIT-SYNTHETIC-FRAME', at_ms: 100, source: { deviceId: 'fixture-camera', streamId: 1 }, signal: new AbortController().signal }) }) }))
 it('captures all six faces, requires review, preserves confidence and transfers only validated states', async () => {
   sessionStorage.clear()
   const orientations = Object.fromEntries([...'URFDLB'].map(f => [f, { top: 'B', right: 'R' }]))

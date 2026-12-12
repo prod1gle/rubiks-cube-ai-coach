@@ -4,7 +4,7 @@
 
 The 24 IDs in `CODEX_MASTER_PROMPT.md` supersede the historical numbering below. Current acceptance lives in [the execution ledger](EXECUTION_LEDGER.md); old delivery reports establish reuse candidates, not new gate approval. The [audit](REPOSITORY_AUDIT.md) reconciles implementation and gaps. No wholesale rewrite is authorized.
 
-The ledger records acceptance of P1-M01 through P1-M03, P2-M04, P2-M05a manual fallback, and P2-M05b detected capture with perspective correction and temporal stability. Camera selection/recovery is the next scoped implementation slice. Physical accuracy and the remaining release gates are open.
+The ledger records acceptance of P1-M01 through P1-M03, P2-M04, P2-M05a manual fallback, P2-M05b detected capture with perspective correction and temporal stability, and P2-M05c explicit camera selection/source-safe recovery. Work pauses at the requested manual-test boundary: parent P2-M05 requires real-camera/device and physical accuracy evidence. The next scoped recovery work is P2-M06a retention of unrelated corrections during selective rescan. Physical/human evidence and the remaining roadmap/release gates are open.
 
 Every milestone requires specialist discovery/implementation, independent Reviewer 1, rework, separate maintainer review, regression and integrated evidence. Assignment records include exact base and candidate content hashes when commits are unavailable. Preserve old reports and review iterations.
 

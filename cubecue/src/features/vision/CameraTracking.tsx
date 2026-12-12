@@ -51,7 +51,7 @@ export function CameraTracking() {
     if (!session || session.stopped || needsRecovery || !running || inFlight.current) return
     try {
       const frame = capture(), begun = performance.now()
-      if (measurementOn.current && measurement.current && measurement.current.frames.length < 30) { measurement.current.frames.push(frame); setMeasurementCount(measurement.current.frames.length) }
+      if (measurementOn.current && measurement.current && measurement.current.frames.length < 30) { measurement.current.frames.push({ image: frame.image, at_ms: frame.at_ms }); setMeasurementCount(measurement.current.frames.length) }
       const v = await mutate('observe', { image: frame.image, face }, frame.at_ms)
       if (!live.current || !v) return
       setRoundTrip(performance.now() - begun)

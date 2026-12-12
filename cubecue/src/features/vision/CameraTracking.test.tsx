@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import fixture from '../../test/camera-session.json'
 import { CameraTracking } from './CameraTracking'
 import { scanKey } from './scanTransfer'
-vi.mock('./useCamera', () => ({ useCamera: () => ({ video: { current: null }, status: 'Synthetic camera test', error: '', running: true, opening: false, start: vi.fn(), stop: vi.fn(), capture: () => ({ image: 'CONTROLLED TEST FRAME', at_ms: performance.now() }) }) }))
+vi.mock('./useCamera', () => ({ useCamera: () => ({ video: { current: null }, status: 'Synthetic camera test', error: '', running: true, opening: false, start: vi.fn(), stop: vi.fn(), capture: () => ({ image: 'CONTROLLED TEST FRAME', at_ms: performance.now(), source: { deviceId: 'PRIVATE-DEVICE-MARKER', streamId: 123 }, signal: new AbortController().signal }) }) }))
 vi.mock('../cube/CubeViewport', () => ({ default: ({ snapshot }: { snapshot: { state_hash: string } }) => <output data-testid="camera-state">{snapshot.state_hash}</output> }))
 afterEach(() => sessionStorage.clear())
 const response = (v: unknown) => new Response(JSON.stringify(v))
@@ -111,4 +111,34 @@ it('preserves a new visibility gap arriving during a recovery request', async ()
   expect(JSON.parse(queued[1].body).revision).toBe(2)
   expect(await screen.findByText(/Logging suspended · recovery required/)).toBeVisible()
   expect(screen.getByRole('button', { name: 'Observe current face' })).toBeDisabled()
+})
+
+
+it('exports only image and timing fields without transient camera identity or signals', async () => {
+  let exported!: Blob
+  const createObjectURL = vi.fn((blob: Blob) => { exported = blob; return 'blob:controlled-test' })
+  vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() })
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const request = vi.fn().mockImplementation((path: string) => Promise.resolve(response(path === '/api/tracking' ? { ...fixture.start, calibration: fixture.calibration } : fixture.observed[0])))
+  const user = await begin(request)
+  await user.click(screen.getByRole('button', { name: 'Begin measurement burst' }))
+  await user.click(screen.getByRole('button', { name: 'Observe current face' }))
+  const download = screen.getByRole('button', { name: 'Export annotated camera frames' })
+  await waitFor(() => expect(download).toBeEnabled())
+  await user.click(download)
+  expect(createObjectURL).toHaveBeenCalledOnce()
+  const text = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(exported)
+  })
+  expect(text).not.toContain('PRIVATE-DEVICE-MARKER')
+  const frames = JSON.parse(text).cases[0].frames
+  expect(frames).toHaveLength(1)
+  expect(Object.keys(frames[0]).sort()).toEqual(['at_ms', 'image'])
+  expect(frames[0].image).toBe('CONTROLLED TEST FRAME')
+  expect(Number.isFinite(frames[0].at_ms)).toBe(true)
+  const observation = request.mock.calls.find(([path]) => path.endsWith('/observe'))!
+  expect(String(observation[1].body)).not.toContain('PRIVATE-DEVICE-MARKER')
 })

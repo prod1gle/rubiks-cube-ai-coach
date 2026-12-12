@@ -5,7 +5,7 @@ import { GuidedScan } from './GuidedScan'
 
 const camera = vi.hoisted(() => ({ captureBurst: vi.fn(), capture: vi.fn(), stop: vi.fn() }))
 vi.mock('./useCamera', () => ({ useCamera: () => ({
-  video: { current: null }, status: 'Controlled camera test', error: '', running: true, opening: false,
+  video: { current: null }, status: 'Controlled camera test', error: '', running: true, opening: false, devices: [], deviceProblem: '', refreshing: false, refreshDevices: vi.fn(),
   start: vi.fn(), stop: camera.stop, capture: camera.capture, captureBurst: camera.captureBurst,
 }) }))
 
@@ -16,8 +16,8 @@ const guide = { orientations: { U: { top: 'B', right: 'R' }, R: { top: 'U', righ
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
 beforeEach(() => {
-  camera.captureBurst.mockImplementation((signal: AbortSignal) => Promise.resolve({ frames, signal }))
-  camera.capture.mockReturnValue({ image: 'data:image/jpeg;base64,aligned-fixture', at_ms: 10 })
+  camera.captureBurst.mockImplementation((signal: AbortSignal) => Promise.resolve({ frames, signal, source: { deviceId: 'fixture-camera', streamId: 1 } }))
+  camera.capture.mockReturnValue({ image: 'data:image/jpeg;base64,aligned-fixture', at_ms: 10, source: { deviceId: 'fixture-camera', streamId: 1 }, signal: new AbortController().signal })
 })
 
 function mount(detect: (options: RequestInit) => Response | Promise<Response> = () => reply(detected)) {
