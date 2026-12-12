@@ -4,7 +4,7 @@ const colors: Record<string, string> = { U: '#f0eee5', R: '#d86763', F: '#8fc47c
 export interface FaceOrientation { top: string; right: string }
 
 /** A color-entry view only; the backend owns orientation rules and legality. */
-export function StickerEditor({ faces, colorNames, facelets, onChange, disabled, observations, corrected = [], orientations }: {
+export function StickerEditor({ faces, colorNames, facelets, onChange, disabled, observations, corrected = [], orientations, onRescan, rescanDisabled, rescanDescriptionId }: {
   faces: readonly string[]
   colorNames: Record<string, string>
   facelets: string
@@ -13,11 +13,15 @@ export function StickerEditor({ faces, colorNames, facelets, onChange, disabled,
   observations?: readonly StickerObservation[]
   corrected?: readonly number[]
   orientations?: Record<string, FaceOrientation>
+  onRescan?: (face: string) => void
+  rescanDisabled?: boolean
+  rescanDescriptionId?: string
 }) {
   return <div className="scan-review">{faces.map((face, fi) => {
     const orientation = orientations?.[face]
     return <fieldset key={face}><legend>{face} · {colorNames[face]} center</legend>
       {orientation && <p className="analysis-help">Look at this face with the {colorNames[orientation.top]} ({orientation.top}) center above it and the {colorNames[orientation.right]} ({orientation.right}) center to its right.</p>}
+      {onRescan && <button disabled={disabled || rescanDisabled} aria-describedby={rescanDescriptionId} onClick={() => onRescan(face)}>Rescan {face} face</button>}
       <div>{Array.from({ length: 9 }, (_, i) => {
         const index = fi * 9 + i, observation = observations?.[index], center = i === 4
         return <label key={i} style={{ background: colors[facelets[index]] ?? '#d8dee8' }}>

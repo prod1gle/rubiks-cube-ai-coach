@@ -67,11 +67,14 @@ export function GuidedScan() {
   const [reviewed, setReviewed] = useState(false), [valid, setValid] = useState<CubeSnapshot>()
   const [pending, setPending] = useState(''), [error, setError] = useState(''), [revision, setRevision] = useState(0)
   const task = useRef<AbortController | undefined>(undefined)
+  const startButton = useRef<HTMLButtonElement>(null), captureButton = useRef<HTMLButtonElement>(null)
+  const [rescanNotice, setRescanNotice] = useState('')
   const draft = drafts[mode], manual = mode === 'manual'
   const busy = pending !== ''
   const missing = [...draft.facelets].filter(color => color === '?').length
   const hasCaptures = Object.keys(captures).length > 0
   const cannotRestart = hasCaptures && !scanSource?.deviceId
+  const cannotRescan = !running && cannotRestart
   const canReview = !!guide && draft.facelets.length === 54 && missing === 0
 
   useEffect(() => {
@@ -86,7 +89,7 @@ export function GuidedScan() {
     invalidate(); stopCamera(); setError(''); setMode(next)
   }
   const newCameraScan = () => {
-    invalidate(); stopCamera(); setCaptures({}); setScanSource(undefined); setProposal(undefined); setFace('U'); setError('')
+    invalidate(); stopCamera(); setCaptures({}); setScanSource(undefined); setProposal(undefined); setFace('U'); setError(''); setRescanNotice('')
     setDrafts(values => ({ ...values, camera: { facelets: '', corrected: [], undo: [] } }))
   }
   const chooseDevice = (deviceId: string) => {
@@ -99,6 +102,13 @@ export function GuidedScan() {
   const chooseCaptureMethod = (next: CaptureMethod) => {
     if (next === captureMethod) return
     cancelRequest(); setError(''); setCaptureMethod(next)
+  }
+  const prepareRescan = (next: string) => {
+    if (cannotRescan || opening || busy) return
+    setFace(next)
+    setRescanNotice(`${next} face selected. Only a successful recapture replaces its colors and corrections; other face corrections are kept.`)
+    if (running) captureButton.current?.focus()
+    else startButton.current?.focus()
   }
   const run = async (progress: string, work: (signal: AbortSignal) => Promise<void>) => {
     task.current?.abort(); const abort = new AbortController(); task.current = abort; setPending(progress); setError('')
@@ -155,6 +165,14 @@ export function GuidedScan() {
     }
     setScanSource(current => current ?? source)
     setCaptures(values => ({ ...values, [face]: { observation, preview, method: captureMethod } }))
+    // A replacement starts a new observation history. Explicit choices elsewhere
+    // remain authoritative user edits when the six centers are recalibrated.
+    setDrafts(values => ({ ...values, camera: {
+      ...values.camera,
+      corrected: values.camera.corrected.filter(index => faces[Math.floor(index / 9)] !== face),
+      undo: [],
+    } }))
+    setRescanNotice('')
     setProposal(undefined); setValid(undefined); setReviewed(false)
     const next = faces.find(candidate => candidate !== face && !captures[candidate])
     if (next) setFace(next)
@@ -163,7 +181,14 @@ export function GuidedScan() {
     const observations = Object.fromEntries(Object.entries(captures).map(([side, capture]) => [side, capture.observation]))
     const result = await library<Classification>('/vision/assemble', { faces: observations }, 'POST', signal)
     if (signal.aborted) return
-    setProposal(result); setDrafts(values => ({ ...values, camera: { facelets: result.facelets, corrected: [], undo: [] } })); setReviewed(false); setValid(undefined); stopCamera()
+    setProposal(result)
+    setDrafts(values => {
+      const before = values.camera
+      const facelets = [...result.facelets]
+      for (const index of before.corrected) facelets[index] = before.facelets[index]
+      return { ...values, camera: { facelets: facelets.join(''), corrected: before.corrected, undo: [] } }
+    })
+    setReviewed(false); setValid(undefined); stopCamera()
   })
   const validate = () => {
     if (!canReview || !reviewed) return
@@ -207,7 +232,7 @@ export function GuidedScan() {
         {hasCaptures && <p className="analysis-help">{cannotRestart ? 'This browser did not identify the camera. Finish on the current stream, or start a new camera scan before reopening it.' : 'Captured colors stay linked to the same camera when you stop and restart. To change cameras, start a new camera scan.'}</p>}
         {hasCaptures && <button onClick={newCameraScan}>Start a new camera scan (clear captured faces)</button>}
         <div className="hint-actions">
-          <button className="primary-button" disabled={opening || busy || cannotRestart} onClick={startScanCamera}>{opening ? 'Requesting camera…' : 'Start camera'}</button>
+          <button ref={startButton} className="primary-button" disabled={opening || busy || cannotRestart} onClick={startScanCamera}>{opening ? 'Requesting camera…' : 'Start camera'}</button>
           <button disabled={!running && !opening} onClick={() => { cancelRequest(); stopCamera() }}>Stop camera</button>
         </div>
         {cameraProblem && <p role="alert" className="engine-error">{cameraProblem} You can enter the colors without a camera.</p>}
@@ -228,11 +253,12 @@ export function GuidedScan() {
         </section>
         <section className="panel library-panel">
           <h2>Capture {face} · {colorNames[face]} center</h2>
+          {rescanNotice && <p role="status">{rescanNotice}</p>}
           {orientation && <p className="scan-instruction">Looking straight at this face, use adjacent centers to orient it: <strong>{colorNames[orientation.top]} ({orientation.top}) center above the top edge</strong>, <strong>{colorNames[orientation.right]} ({orientation.right}) center beyond the right edge</strong>. Do not mirror the back face.</p>}
           <div className="scan-face-nav" role="group" aria-label="Choose scan face">
-            {faces.map(candidate => <button disabled={busy} aria-pressed={candidate === face} key={candidate} onClick={() => setFace(candidate)}>{candidate} {captures[candidate] ? '✓' : '○'}</button>)}
+            {faces.map(candidate => <button disabled={busy} aria-pressed={candidate === face} key={candidate} onClick={() => { setFace(candidate); setRescanNotice('') }}>{candidate} {captures[candidate] ? '✓' : '○'}</button>)}
           </div>
-          <button className="primary-button" disabled={!running || busy || !guide} onClick={capture}>{captured ? `Recapture ${face}` : `Capture ${face}`}</button>
+          <button ref={captureButton} className="primary-button" disabled={!running || busy || !guide} onClick={capture}>{captured ? `Recapture ${face}` : `Capture ${face}`}</button>
           <p role="status">{Object.keys(captures).length} / 6 faces captured</p>
           {captured && <>
             <img className="scan-capture" src={captured.preview} alt={`Accepted camera preview for ${face}`} />
@@ -243,12 +269,16 @@ export function GuidedScan() {
       </div>
     </>}
     {!guide && <p role="status">The face orientation guide is unavailable. <button onClick={() => setRevision(value => value + 1)}>Retry guide</button> Start the local API if it is offline; your entries stay here.</p>}
-    {busy && <p role="status">{pending} <button onClick={() => { invalidate(); setError('Request cancelled. Your entries are unchanged.') }}>Cancel request</button></p>}
+    {busy && <p role="status">{pending} <button onClick={() => { cancelRequest(); setError('Request cancelled. Your entries are unchanged.') }}>Cancel request</button></p>}
     {error && <p className="engine-error" role="alert">{error}</p>}
     {(manual || proposal) && <section className="panel library-panel"><h2>{manual ? 'Check your entered colors' : 'Review every sticker'}</h2>
       <p>Compare every sticker with the physical cube. Correct any color or face orientation before validation. Centers are fixed; turn the whole cube to match the adjacent-center directions. Do not mirror the back face.</p>
       {!manual && proposal && <p className="analysis-help">{proposal.confidence_kind} Minimum observation confidence: {(proposal.minimum_confidence * 100).toFixed(0)}%. Correcting a label does not increase measured confidence.</p>}
-      <StickerEditor faces={faces} colorNames={colorNames} facelets={draft.facelets} onChange={edit} disabled={busy} observations={manual ? undefined : proposal?.observations} corrected={draft.corrected} orientations={guide?.orientations} />
+      {!manual && <>
+        <p id="scan-rescan-help" className="analysis-help">{opening ? 'Camera permission or preview startup is still pending. Wait for the camera, or choose Stop camera before selecting a face to rescan. You can still correct sticker colors here.' : cannotRescan ? 'This camera cannot be reopened safely because the browser did not identify it. Correct colors here, or start a new camera scan.' : 'Choose Rescan for a face to select it without changing your review. Start the camera, then recapture it. A successful capture replaces that face’s corrections; corrections on other faces are kept.'}</p>
+        <p className="analysis-help">New captures and calibration start a new edit history. Earlier edits cannot be undone across that boundary; corrections on other faces are kept.</p>
+      </>}
+      <StickerEditor faces={faces} colorNames={colorNames} facelets={draft.facelets} onChange={edit} disabled={busy} observations={manual ? undefined : proposal?.observations} corrected={draft.corrected} orientations={guide?.orientations} onRescan={manual ? undefined : prepareRescan} rescanDisabled={cannotRescan || opening} rescanDescriptionId="scan-rescan-help" />
       <button disabled={busy || !draft.undo.length} onClick={undo}>Undo last sticker edit</button>
       <label className="timer-inspection"><input type="checkbox" disabled={busy || !canReview} checked={reviewed} onChange={event => { setReviewed(event.target.checked); setValid(undefined) }} />I checked all six face orientations and sticker {manual ? 'colors' : 'classifications'}.</label>
       <div className="hint-actions"><button className="primary-button" disabled={!reviewed || !canReview || busy} onClick={validate}>Validate physical cube state</button>{valid && <button className="primary-button" disabled={!reviewed || busy} onClick={adopt}>{manual ? 'Load entered state in Cube Explorer' : 'Load scanned state in Cube Explorer'}</button>}</div>
