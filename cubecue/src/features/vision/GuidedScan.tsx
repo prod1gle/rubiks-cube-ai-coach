@@ -9,28 +9,64 @@ import { StickerEditor } from './StickerEditor'
 import type { FaceOrientation } from './StickerEditor'
 import { useCamera } from './useCamera'
 
-export interface Samples { samples: { lab: number[]; quality: number }[]; quality: number; version: string }
+interface Samples { samples: { lab: number[]; quality: number }[]; quality: number; version: string; capture_method?: 'detected'; stable_frames?: number }
 export interface Classification { version: string; facelets: string; calibration: Record<string, number[]>; observations: StickerObservation[]; confidence_kind: string; minimum_confidence: number }
 interface Draft { facelets: string; corrected: number[]; undo: { facelets: string; corrected: number[] }[] }
+type CaptureMethod = 'aligned' | 'detected'
+interface CapturedFace { observation: Samples; preview: string; method: CaptureMethod }
 const faces = [...'URFDLB']
 const colorNames: Record<string, string> = { U: 'white', R: 'red', F: 'green', D: 'yellow', L: 'orange', B: 'blue' }
 const undoLimit = 128
 const emptyManualFacelets = faces.map(face => `????${face}????`).join('')
 
+function inRange(value: unknown, maximum: number) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= maximum
+}
+
+function isSamples(value: unknown): value is Samples {
+  if (value === null || typeof value !== 'object') return false
+  const samples = value as Partial<Samples>
+  return typeof samples.version === 'string' && inRange(samples.quality, 1) &&
+    Array.isArray(samples.samples) && samples.samples.length === 9 && samples.samples.every(sample =>
+      sample && inRange(sample.quality, 1) && Array.isArray(sample.lab) && sample.lab.length === 3 &&
+      sample.lab.every(channel => inRange(channel, 255)))
+}
+
+async function analyzeBurst(frames: { image: string; at_ms: number }[], captureSignal: AbortSignal) {
+  const timeout = new AbortController()
+  const deadline = window.setTimeout(() => timeout.abort(), 10000)
+  try {
+    const signal = AbortSignal.any([captureSignal, timeout.signal])
+    const result = await library<unknown>('/vision/sample-detected', { frames }, 'POST', signal)
+    signal.throwIfAborted()
+    return result
+  } catch (error) {
+    if (captureSignal.aborted) throw new Error('This capture was interrupted. Check that the camera is still on, then retry.', { cause: error })
+    if (timeout.signal.aborted) throw new Error('The camera analysis timed out. Retry, or choose Aligned grid.', { cause: error })
+    throw error
+  } finally {
+    window.clearTimeout(deadline)
+  }
+}
+
 export function GuidedScan() {
-  const { video, status: cameraStatus, error: cameraProblem, running, opening, start: startCamera, stop: stopCamera, capture: captureFrame } = useCamera()
+  const { video, status: cameraStatus, error: cameraProblem, running, opening, start: startCamera, stop: stopCamera, capture: captureFrame, captureBurst } = useCamera()
   const navigate = useNavigate()
   const [mode, setMode] = useState<'camera' | 'manual'>('camera')
+  const [captureMethod, setCaptureMethod] = useState<CaptureMethod>('aligned')
   const [guide, setGuide] = useState<{ orientations: Record<string, FaceOrientation> }>()
-  const [face, setFace] = useState('U'), [captures, setCaptures] = useState<Record<string, Samples>>({}), [photos, setPhotos] = useState<Record<string, string>>({})
+  const [face, setFace] = useState('U')
+  const [captures, setCaptures] = useState<Record<string, CapturedFace>>({})
   const [proposal, setProposal] = useState<Classification>()
   const [drafts, setDrafts] = useState<Record<'camera' | 'manual', Draft>>({
     camera: { facelets: '', corrected: [], undo: [] },
     manual: { facelets: emptyManualFacelets, corrected: [], undo: [] },
   })
-  const [reviewed, setReviewed] = useState(false), [valid, setValid] = useState<CubeSnapshot>(), [busy, setBusy] = useState(false), [error, setError] = useState(''), [revision, setRevision] = useState(0)
+  const [reviewed, setReviewed] = useState(false), [valid, setValid] = useState<CubeSnapshot>()
+  const [pending, setPending] = useState(''), [error, setError] = useState(''), [revision, setRevision] = useState(0)
   const task = useRef<AbortController | undefined>(undefined)
   const draft = drafts[mode], manual = mode === 'manual'
+  const busy = pending !== ''
   const missing = [...draft.facelets].filter(color => color === '?').length
   const canReview = !!guide && draft.facelets.length === 54 && missing === 0
 
@@ -39,14 +75,19 @@ export function GuidedScan() {
     void library<typeof guide>('/vision/guide', undefined, 'GET', abort.signal).then(value => { if (!abort.signal.aborted) setGuide(value) }).catch(e => { if (!abort.signal.aborted) setError(e.message) })
     return () => { abort.abort(); task.current?.abort() }
   }, [revision])
-  const invalidate = () => { task.current?.abort(); setBusy(false); setValid(undefined); setReviewed(false) }
+  const cancelRequest = () => { task.current?.abort(); setPending('') }
+  const invalidate = () => { cancelRequest(); setValid(undefined); setReviewed(false) }
   const chooseMode = (next: 'camera' | 'manual') => {
     if (next === mode) return
     invalidate(); stopCamera(); setError(''); setMode(next)
   }
-  const run = async (work: (signal: AbortSignal) => Promise<void>) => {
-    task.current?.abort(); const abort = new AbortController(); task.current = abort; setBusy(true); setError('')
-    try { await work(abort.signal) } catch (e) { if (!abort.signal.aborted) setError((e as Error).message) } finally { if (!abort.signal.aborted) setBusy(false) }
+  const chooseCaptureMethod = (next: CaptureMethod) => {
+    if (next === captureMethod) return
+    cancelRequest(); setError(''); setCaptureMethod(next)
+  }
+  const run = async (progress: string, work: (signal: AbortSignal) => Promise<void>) => {
+    task.current?.abort(); const abort = new AbortController(); task.current = abort; setPending(progress); setError('')
+    try { await work(abort.signal) } catch (e) { if (!abort.signal.aborted) setError((e as Error).message) } finally { if (!abort.signal.aborted) setPending('') }
   }
   const edit = (index: number, color: string) => {
     if (index % 9 === 4 || draft.facelets[index] === color) return
@@ -66,21 +107,39 @@ export function GuidedScan() {
     invalidate()
     setDrafts(values => ({ ...values, [mode]: { ...previous, undo: values[mode].undo.slice(0, -1) } }))
   }
-  const capture = () => void run(async signal => {
-    const frame = captureFrame()
-    const observation = await library<Samples>('/vision/sample', { image: frame.image }, 'POST', signal)
+  const capture = () => void run(captureMethod === 'detected' ? 'Hold still while three camera frames are checked…' : 'Sampling the aligned grid…', async signal => {
+    let observation: unknown
+    let preview: string
+    if (captureMethod === 'detected') {
+      const burst = await captureBurst(signal)
+      signal.throwIfAborted()
+      burst.signal.throwIfAborted()
+      observation = await analyzeBurst(burst.frames, burst.signal)
+      if (burst.signal.aborted) return
+      preview = burst.frames[burst.frames.length - 1].image
+    } else {
+      const frame = captureFrame()
+      preview = frame.image
+      observation = await library<unknown>('/vision/sample', { image: frame.image }, 'POST', signal)
+    }
     if (signal.aborted) return
-    setCaptures(values => ({ ...values, [face]: observation })); setPhotos(values => ({ ...values, [face]: frame.image })); setProposal(undefined); setValid(undefined); setReviewed(false)
-    const next = faces.find(candidate => candidate !== face && !captures[candidate]); if (next) setFace(next)
+    if (!isSamples(observation) || (captureMethod === 'detected' && (observation.capture_method !== 'detected' || observation.stable_frames !== 3))) {
+      throw new Error('Camera sampling returned an incomplete result. Try this face again.')
+    }
+    setCaptures(values => ({ ...values, [face]: { observation, preview, method: captureMethod } }))
+    setProposal(undefined); setValid(undefined); setReviewed(false)
+    const next = faces.find(candidate => candidate !== face && !captures[candidate])
+    if (next) setFace(next)
   })
-  const assemble = () => void run(async signal => {
-    const result = await library<Classification>('/vision/assemble', { faces: captures }, 'POST', signal)
+  const assemble = () => void run('Calibrating from the six center stickers…', async signal => {
+    const observations = Object.fromEntries(Object.entries(captures).map(([side, capture]) => [side, capture.observation]))
+    const result = await library<Classification>('/vision/assemble', { faces: observations }, 'POST', signal)
     if (signal.aborted) return
     setProposal(result); setDrafts(values => ({ ...values, camera: { facelets: result.facelets, corrected: [], undo: [] } })); setReviewed(false); setValid(undefined); stopCamera()
   })
   const validate = () => {
     if (!canReview || !reviewed) return
-    void run(async signal => {
+    void run('Validating your cube…', async signal => {
       const result = await library<{ snapshot: CubeSnapshot; verified: boolean }>('/vision/validate', { facelets: draft.facelets }, 'POST', signal)
       if (signal.aborted) return
       if (!isSnapshot(result.snapshot) || result.verified !== true || result.snapshot.facelets !== draft.facelets) throw new Error('Cube validation returned a mismatched engine snapshot. Your entries are unchanged; retry validation.')
@@ -96,6 +155,7 @@ export function GuidedScan() {
     catch { setError('Session transfer unavailable. Copy the validated facelets below, open Cube Explorer, and use State inspector, import & export → Validate and load. Your entries remain here.') }
   }
   const orientation = guide?.orientations[face]
+  const captured = captures[face]
   return <>
     <div className="page-heading"><p className="eyebrow">OBSERVE. REVIEW. VALIDATE.</p><h1 id="page-title">Guided Scan</h1><p className="explorer-subtitle">Enter six faces by hand or use local camera assistance.</p></div>
     <Link className="text-button" to="/cube-explorer">← Cube Explorer</Link>
@@ -104,11 +164,49 @@ export function GuidedScan() {
       <p className="analysis-help">Both methods require your review and a legal-state check. Entry drafts stay on this page when you switch methods; they are not saved after leaving or reloading.</p>
     </section>
     {manual ? <section className="panel library-panel"><h2>Enter your sticker colors</h2><p>Look straight at each face from outside the cube, with the adjacent centers in the directions shown. Fill its grid from top left to bottom right. The center stays fixed. Use the color names and face letters to identify each sticker.</p><p className="analysis-help">You confirm the physical colors. No camera observations, confidence scores or camera calibration are created.</p><p role="status">{missing} stickers still need a color.</p></section> : <>
-      <section className="panel library-panel"><h2>Before you capture</h2><p>Use diffuse lighting and keep hands away from stickers.</p><p className="analysis-help">Camera frames go only to your local API for sampling. Audio is disabled. Preview is unmirrored. This workflow does not track turns or recognize unseen faces.</p><p role="status">{cameraStatus}</p><div className="hint-actions"><button className="primary-button" disabled={opening || busy} onClick={() => void startCamera()}>{opening ? 'Requesting camera…' : 'Start camera'}</button><button disabled={!running && !opening} onClick={stopCamera}>Stop camera</button></div>{cameraProblem && <p role="alert" className="engine-error">{cameraProblem} You can enter the colors without a camera.</p>}</section>
-      <div className="scan-workspace"><section className="panel library-panel"><div className="scan-preview"><video ref={video} muted playsInline autoPlay aria-label="Unmirrored camera preview" /><div className="scan-grid" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div></div><p className="analysis-help">Align the face’s outside edges to the square grid. Hold it flat to the camera; the nine sample centers must land inside stickers. Ignore the screen’s outer margin.</p></section><section className="panel library-panel"><h2>Capture {face} · {colorNames[face]} center</h2>{orientation && <p className="scan-instruction">Looking straight at this face, use adjacent centers to orient it: <strong>{colorNames[orientation.top]} ({orientation.top}) center above the top edge</strong>, <strong>{colorNames[orientation.right]} ({orientation.right}) center beyond the right edge</strong>. Do not mirror the back face.</p>}<div className="scan-face-nav" role="group" aria-label="Choose scan face">{faces.map(candidate => <button disabled={busy} aria-pressed={candidate === face} key={candidate} onClick={() => setFace(candidate)}>{candidate} {captures[candidate] ? '✓' : '○'}</button>)}</div><button className="primary-button" disabled={!running || busy || !guide} onClick={capture}>{captures[face] ? `Recapture ${face}` : `Capture ${face}`}</button><p>{Object.keys(captures).length} / 6 faces captured</p>{photos[face] && <><img className="scan-capture" src={photos[face]} alt={`Actual captured ${face} face`} /><p className="analysis-help">Lowest sample quality: {(captures[face].quality * 100).toFixed(0)}%. This is a heuristic, not classification accuracy.</p></>}<button className="secondary-button" disabled={busy || Object.keys(captures).length !== 6} onClick={assemble}>Calibrate colors and review</button></section></div>
+      <section className="panel library-panel">
+        <h2>Before you capture</h2>
+        <p>Use diffuse lighting and keep hands away from stickers.</p>
+        <p className="analysis-help">Camera frames go only to your local API for sampling. Audio is disabled. The preview is unmirrored.</p>
+        <p role="status">{cameraStatus}</p>
+        <div className="hint-actions">
+          <button className="primary-button" disabled={opening || busy} onClick={() => void startCamera()}>{opening ? 'Requesting camera…' : 'Start camera'}</button>
+          <button disabled={!running && !opening} onClick={() => { cancelRequest(); stopCamera() }}>Stop camera</button>
+        </div>
+        {cameraProblem && <p role="alert" className="engine-error">{cameraProblem} You can enter the colors without a camera.</p>}
+        <div className="hint-actions" role="group" aria-label="Camera capture method">
+          <button aria-pressed={captureMethod === 'aligned'} onClick={() => chooseCaptureMethod('aligned')}>Aligned grid</button>
+          <button aria-pressed={captureMethod === 'detected'} onClick={() => chooseCaptureMethod('detected')}>Detected face (experimental)</button>
+        </div>
+      </section>
+      <div className="scan-workspace">
+        <section className="panel library-panel">
+          <div className="scan-preview">
+            <video ref={video} muted playsInline autoPlay aria-label="Unmirrored camera preview" />
+            <div className="scan-grid" aria-hidden="true">{captureMethod === 'aligned' && Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div>
+          </div>
+          <p className="analysis-help">{captureMethod === 'detected'
+            ? 'Center one face inside the square. Keep the indicated top edge up and hold still for three frames. Detection can correct modest tilt. If it cannot find all nine stickers, try Aligned grid or enter colors by hand.'
+            : 'Align the face’s outside edges to the square grid. Hold it flat to the camera. The nine sample centers must land inside stickers.'}</p>
+        </section>
+        <section className="panel library-panel">
+          <h2>Capture {face} · {colorNames[face]} center</h2>
+          {orientation && <p className="scan-instruction">Looking straight at this face, use adjacent centers to orient it: <strong>{colorNames[orientation.top]} ({orientation.top}) center above the top edge</strong>, <strong>{colorNames[orientation.right]} ({orientation.right}) center beyond the right edge</strong>. Do not mirror the back face.</p>}
+          <div className="scan-face-nav" role="group" aria-label="Choose scan face">
+            {faces.map(candidate => <button disabled={busy} aria-pressed={candidate === face} key={candidate} onClick={() => setFace(candidate)}>{candidate} {captures[candidate] ? '✓' : '○'}</button>)}
+          </div>
+          <button className="primary-button" disabled={!running || busy || !guide} onClick={capture}>{captured ? `Recapture ${face}` : `Capture ${face}`}</button>
+          <p role="status">{Object.keys(captures).length} / 6 faces captured</p>
+          {captured && <>
+            <img className="scan-capture" src={captured.preview} alt={`Accepted camera preview for ${face}`} />
+            <p className="analysis-help">{captured.method === 'detected' ? 'Detected face · Three consistent frames' : 'Aligned grid · One frame'}. Lowest sample quality: {(captured.observation.quality * 100).toFixed(0)}%. This is a sampling estimate.</p>
+          </>}
+          <button className="secondary-button" disabled={busy || Object.keys(captures).length !== 6} onClick={assemble}>Calibrate colors and review</button>
+        </section>
+      </div>
     </>}
     {!guide && <p role="status">The face orientation guide is unavailable. <button onClick={() => setRevision(value => value + 1)}>Retry guide</button> Start the local API if it is offline; your entries stay here.</p>}
-    {busy && <p role="status">{manual ? 'Validating your entered cube…' : 'Processing local observation…'} <button onClick={() => { invalidate(); setError('Request cancelled. Your entries are unchanged.') }}>Cancel request</button></p>}
+    {busy && <p role="status">{pending} <button onClick={() => { invalidate(); setError('Request cancelled. Your entries are unchanged.') }}>Cancel request</button></p>}
     {error && <p className="engine-error" role="alert">{error}</p>}
     {(manual || proposal) && <section className="panel library-panel"><h2>{manual ? 'Check your entered colors' : 'Review every sticker'}</h2>
       <p>Compare every sticker with the physical cube. Correct any color or face orientation before validation. Centers are fixed; turn the whole cube to match the adjacent-center directions. Do not mirror the back face.</p>
