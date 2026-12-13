@@ -205,12 +205,14 @@ def classify(observations):
             "scan_faces", "Capture exactly nine stickers on each U, R, F, D, L, B face."
         )
     centers = np.array([observations[f]["samples"][4]["lab"] for f in FACES], float)
-    if any(observations[f]["samples"][4]["quality"] < 0.5 for f in FACES):
+    poor_centers = [face for face in FACES if observations[face]["samples"][4]["quality"] < 0.5]
+    if poor_centers:
         raise CubeError(
             "calibration_quality",
             (
-                "A center sample is dark, clipped or inconsistent. "
-                "Improve diffuse lighting and recapture its face."
+                f"The center samples on {', '.join(poor_centers)} "
+                "are dark, clipped or inconsistent. "
+                f"Improve diffuse lighting and recapture {', '.join(poor_centers)}."
             ),
         )
     separation = np.linalg.norm(centers[:, None] - centers[None, :], axis=2)

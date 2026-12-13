@@ -5,8 +5,11 @@ import { isSnapshot } from '../../api/cube'
 import type { CubeSnapshot } from '../../api/cube'
 import { scanKey } from './scanTransfer'
 import type { CubeEntryTransfer, StickerObservation } from './scanTransfer'
-import { StickerEditor } from './StickerEditor'
+import { StickerEditor, FaceOrientationGuide } from './StickerEditor'
 import type { FaceOrientation } from './StickerEditor'
+import { transformFaceGrid } from './faceGrid'
+import type { FaceGridTransform } from './faceGrid'
+import { FaceletNet } from '../cube/FaceletNet'
 import { useCamera } from './useCamera'
 import type { CameraSource } from './useCamera'
 
@@ -69,6 +72,7 @@ export function GuidedScan() {
   const task = useRef<AbortController | undefined>(undefined)
   const startButton = useRef<HTMLButtonElement>(null), captureButton = useRef<HTMLButtonElement>(null)
   const [rescanNotice, setRescanNotice] = useState('')
+  const [inputNotice, setInputNotice] = useState('')
   const draft = drafts[mode], manual = mode === 'manual'
   const busy = pending !== ''
   const missing = [...draft.facelets].filter(color => color === '?').length
@@ -86,10 +90,10 @@ export function GuidedScan() {
   const invalidate = () => { cancelRequest(); setValid(undefined); setReviewed(false) }
   const chooseMode = (next: 'camera' | 'manual') => {
     if (next === mode) return
-    invalidate(); stopCamera(); setError(''); setMode(next)
+    invalidate(); stopCamera(); setError(''); setInputNotice(''); setMode(next)
   }
   const newCameraScan = () => {
-    invalidate(); stopCamera(); setCaptures({}); setScanSource(undefined); setProposal(undefined); setFace('U'); setError(''); setRescanNotice('')
+    invalidate(); stopCamera(); setCaptures({}); setScanSource(undefined); setProposal(undefined); setFace('U'); setError(''); setRescanNotice(''); setInputNotice('')
     setDrafts(values => ({ ...values, camera: { facelets: '', corrected: [], undo: [] } }))
   }
   const chooseDevice = (deviceId: string) => {
@@ -116,7 +120,7 @@ export function GuidedScan() {
   }
   const edit = (index: number, color: string) => {
     if (index % 9 === 4 || draft.facelets[index] === color) return
-    invalidate()
+    invalidate(); setInputNotice('')
     setDrafts(values => {
       const before = values[mode]
       return { ...values, [mode]: {
@@ -126,10 +130,25 @@ export function GuidedScan() {
       } }
     })
   }
+  const transformInput = (side: string, transform: FaceGridTransform) => {
+    const faceIndex = faces.indexOf(side)
+    if (busy || faceIndex < 0 || draft.facelets.length !== 54) return
+    invalidate()
+    setDrafts(values => {
+      const before = values[mode]
+      const chosen = Array.from({ length: 9 }, (_, index) => faceIndex * 9 + index).filter(index => index % 9 !== 4)
+      return { ...values, [mode]: {
+        facelets: transformFaceGrid(before.facelets, faceIndex, transform),
+        corrected: [...new Set([...before.corrected, ...chosen])],
+        undo: [...before.undo, { facelets: before.facelets, corrected: before.corrected }].slice(-undoLimit),
+      } }
+    })
+    setInputNotice(`${side} input grid ${transform === 'mirror' ? 'mirrored left/right' : `rotated ${transform === 'clockwise' ? 'right' : 'left'} by 90 degrees`}. Your physical cube was not changed. Review the labels again; Undo restores the previous input.`)
+  }
   const undo = () => {
     const previous = draft.undo.at(-1)
     if (!previous) return
-    invalidate()
+    invalidate(); setInputNotice('The last input correction was undone. Review the labels again.')
     setDrafts(values => ({ ...values, [mode]: { ...previous, undo: values[mode].undo.slice(0, -1) } }))
   }
   const checkSource = (source: CameraSource) => {
@@ -172,7 +191,7 @@ export function GuidedScan() {
       corrected: values.camera.corrected.filter(index => faces[Math.floor(index / 9)] !== face),
       undo: [],
     } }))
-    setRescanNotice('')
+    setRescanNotice(''); setInputNotice('')
     setProposal(undefined); setValid(undefined); setReviewed(false)
     const next = faces.find(candidate => candidate !== face && !captures[candidate])
     if (next) setFace(next)
@@ -188,7 +207,7 @@ export function GuidedScan() {
       for (const index of before.corrected) facelets[index] = before.facelets[index]
       return { ...values, camera: { facelets: facelets.join(''), corrected: before.corrected, undo: [] } }
     })
-    setReviewed(false); setValid(undefined); stopCamera()
+    setReviewed(false); setValid(undefined); setInputNotice(''); stopCamera()
   })
   const validate = () => {
     if (!canReview || !reviewed) return
@@ -254,7 +273,7 @@ export function GuidedScan() {
         <section className="panel library-panel">
           <h2>Capture {face} · {colorNames[face]} center</h2>
           {rescanNotice && <p role="status">{rescanNotice}</p>}
-          {orientation && <p className="scan-instruction">Looking straight at this face, use adjacent centers to orient it: <strong>{colorNames[orientation.top]} ({orientation.top}) center above the top edge</strong>, <strong>{colorNames[orientation.right]} ({orientation.right}) center beyond the right edge</strong>. Do not mirror the back face.</p>}
+          {orientation && <FaceOrientationGuide face={face} orientation={orientation} colorNames={colorNames} />}
           <div className="scan-face-nav" role="group" aria-label="Choose scan face">
             {faces.map(candidate => <button disabled={busy} aria-pressed={candidate === face} key={candidate} onClick={() => { setFace(candidate); setRescanNotice('') }}>{candidate} {captures[candidate] ? '✓' : '○'}</button>)}
           </div>
@@ -273,16 +292,18 @@ export function GuidedScan() {
     {error && <p className="engine-error" role="alert">{error}</p>}
     {(manual || proposal) && <section className="panel library-panel"><h2>{manual ? 'Check your entered colors' : 'Review every sticker'}</h2>
       <p>Compare every sticker with the physical cube. Correct any color or face orientation before validation. Centers are fixed; turn the whole cube to match the adjacent-center directions. Do not mirror the back face.</p>
-      {!manual && proposal && <p className="analysis-help">{proposal.confidence_kind} Minimum observation confidence: {(proposal.minimum_confidence * 100).toFixed(0)}%. Correcting a label does not increase measured confidence.</p>}
+      <p className="analysis-help">Use the input-grid controls only to fix labels entered sideways or mirrored. They rearrange entered colors, not your physical cube. Check the neighboring centers yourself; the app does not choose an orientation for you.</p>
+      {inputNotice && <p role="status">{inputNotice}</p>}
+      {!manual && proposal && <p className="analysis-help">{proposal.confidence_kind} Minimum observation confidence: {(proposal.minimum_confidence * 100).toFixed(0)}%. Camera notes refer to the original capture positions. Correcting or rearranging labels does not remeasure stickers or increase measured confidence.</p>}
       {!manual && <>
         <p id="scan-rescan-help" className="analysis-help">{opening ? 'Camera permission or preview startup is still pending. Wait for the camera, or choose Stop camera before selecting a face to rescan. You can still correct sticker colors here.' : cannotRescan ? 'This camera cannot be reopened safely because the browser did not identify it. Correct colors here, or start a new camera scan.' : 'Choose Rescan for a face to select it without changing your review. Start the camera, then recapture it. A successful capture replaces that face’s corrections; corrections on other faces are kept.'}</p>
         <p className="analysis-help">New captures and calibration start a new edit history. Earlier edits cannot be undone across that boundary; corrections on other faces are kept.</p>
       </>}
-      <StickerEditor faces={faces} colorNames={colorNames} facelets={draft.facelets} onChange={edit} disabled={busy} observations={manual ? undefined : proposal?.observations} corrected={draft.corrected} orientations={guide?.orientations} onRescan={manual ? undefined : prepareRescan} rescanDisabled={cannotRescan || opening} rescanDescriptionId="scan-rescan-help" />
+      <StickerEditor faces={faces} colorNames={colorNames} facelets={draft.facelets} onChange={edit} onTransform={transformInput} disabled={busy} observations={manual ? undefined : proposal?.observations} corrected={draft.corrected} orientations={guide?.orientations} onRescan={manual ? undefined : prepareRescan} rescanDisabled={cannotRescan || opening} rescanDescriptionId="scan-rescan-help" />
       <button disabled={busy || !draft.undo.length} onClick={undo}>Undo last sticker edit</button>
       <label className="timer-inspection"><input type="checkbox" disabled={busy || !canReview} checked={reviewed} onChange={event => { setReviewed(event.target.checked); setValid(undefined) }} />I checked all six face orientations and sticker {manual ? 'colors' : 'classifications'}.</label>
       <div className="hint-actions"><button className="primary-button" disabled={!reviewed || !canReview || busy} onClick={validate}>Validate physical cube state</button>{valid && <button className="primary-button" disabled={!reviewed || busy} onClick={adopt}>{manual ? 'Load entered state in Cube Explorer' : 'Load scanned state in Cube Explorer'}</button>}</div>
-      {valid && <><p role="status">Legal cube state verified: color counts, pieces, orientations and parity. Validation proves reachability, not that every sticker matches your physical cube. {manual && 'Source: colors entered and reviewed by you.'} <code>{valid.state_hash}</code></p><label>Validated facelets for manual import<textarea aria-label="Validated cube facelets" readOnly value={valid.facelets} /></label></>}
+      {valid && <><p role="status">Legal cube state verified: color counts, pieces, orientations and parity. Validation proves reachability, not that every sticker matches your physical cube. {manual && 'Source: colors entered and reviewed by you.'} <code>{valid.state_hash}</code></p><h3>Validated cube net</h3><FaceletNet snapshot={valid} /><label>Validated facelets for manual import<textarea aria-label="Validated cube facelets" readOnly value={valid.facelets} /></label></>}
       <details><summary>{manual ? 'Entered' : 'Reviewed'} URFDLB facelets</summary><textarea aria-label={manual ? 'Entered cube facelets' : 'Reviewed scan facelets'} readOnly value={draft.facelets} /></details>
     </section>}
   </>
