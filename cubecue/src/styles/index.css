@@ -400,6 +400,13 @@ button, input { font: inherit; }
 .scan-review fieldset > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; margin-top: 10px; }
 .scan-review label { margin: 0; padding: 6px; border-radius: 6px; color: #11161d; font-size: 10px; gap: 3px; }
 .scan-review select { font-size: 11px; padding: 4px; margin: 0; border: 0; color: #11151b; background: #ffffffa0; }
+.scan-orientation { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; margin: 18px 0; font-size: 12px; line-height: 1.6; }
+.scan-orientation-top, .scan-orientation figcaption { grid-column: 1 / -1; }
+.scan-orientation-face { border: 1px solid #60748d; border-radius: 6px; padding: 10px; text-align: center; }
+.scan-orientation figcaption { color: #b8c6d8; }
+.scan-review .scan-grid-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.scan-grid-tools summary { cursor: pointer; margin: 10px 0; }
+.scan-grid-actions button { padding: 8px; font-size: 11px; }
 @media (max-width: 900px) { .scan-workspace { grid-template-columns: 1fr; gap: 0; } }
 .camera-segment { display: grid; gap: 12px; padding: 20px 0; border-bottom: 1px solid #283341; overflow-wrap: anywhere; }
 .camera-tracking label { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }

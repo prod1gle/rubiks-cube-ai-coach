@@ -6,6 +6,8 @@ The 24 IDs in `CODEX_MASTER_PROMPT.md` supersede the historical numbering below.
 
 The ledger records acceptance of P1-M01 through P1-M03, P2-M04, P2-M05a manual fallback, P2-M05b detected capture with perspective correction and temporal stability, P2-M05c explicit camera selection/source-safe recovery, and P2-M06a selective rescan correction retention. M06a is independently reviewed, tested and merged to GitHub main; the user's local test checkout is deliberately unchanged until its manual run ends. This software slice depends on accepted capture contracts and does not close the camera gate. Parent P2-M05 remains blocked on real-camera/device and accuracy evidence; parent P2-M06 physical orientation/novice acceptance and the remaining roadmap/release gates remain open.
 
+Remaining M06 software is scoped into M06b explicit input-grid orientation repair, holding/suspect guidance and validated net, followed by M06c opt-in saved-color resume. B has exact independent and maintainer approval with full regression and awaits integration; C standalone modules await page integration and their own complete review. Neither slice substitutes for physical accuracy, orientation or novice evidence.
+
 Every milestone requires specialist discovery/implementation, independent Reviewer 1, rework, separate maintainer review, regression and integrated evidence. Assignment records include exact base and candidate content hashes when commits are unavailable. Preserve old reports and review iterations.
 
 | ID | Outcome / acceptance emphasis | Implementation dependencies |

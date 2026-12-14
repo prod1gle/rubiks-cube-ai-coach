@@ -72,6 +72,20 @@ def test_calibration_rejects_duplicate_and_low_quality_centers():
         classify(obs)
 
 
+@pytest.mark.parametrize("faces", [("U",), ("R", "B")])
+def test_poor_center_guidance_identifies_only_the_faces_needing_recapture(faces):
+    obs = observations(CubeState())
+    for face in faces:
+        obs[face]["samples"][4]["quality"] = 0.49
+    with pytest.raises(CubeError) as caught:
+        classify(obs)
+    assert caught.value.code == "calibration_quality"
+    listed = ", ".join(faces)
+    assert f"center samples on {listed}" in str(caught.value)
+    assert f"recapture {listed}." in str(caught.value)
+    assert "Improve diffuse lighting" in str(caught.value)
+
+
 def test_ambiguous_sample_requires_review_not_invented_confidence():
     obs = observations(CubeState())
     a = np.array(obs["R"]["samples"][4]["lab"])
