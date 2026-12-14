@@ -6,7 +6,7 @@ import type { CoachingReply, CubePlan, CubeSolution } from '../../api/cube'
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
 async function setup() {
-  const api = { load: vi.fn().mockResolvedValue(snapshots.solved), plan: vi.fn(), scramble: vi.fn().mockResolvedValue(plans.scramble), import: vi.fn(), solve: vi.fn(), cfop: vi.fn(), hint: vi.fn() } satisfies CubeTransport
+  const api = { load: vi.fn().mockResolvedValue(snapshots.solved), plan: vi.fn(), scramble: vi.fn().mockResolvedValue(plans.scramble), import: vi.fn(), solve: vi.fn(), cfop: vi.fn(), beginner: vi.fn(), hint: vi.fn() } satisfies CubeTransport
   const controller = new CubeController(api)
   controller.connect(); await flush()
   return { controller, api }

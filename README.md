@@ -7,7 +7,7 @@ CubeCue is a local 3×3 speedcubing workspace. Start in [Solve Studio](http://12
 | [Learn to Solve](http://127.0.0.1:5173/learn) | Learn notation, solve each layer with a guided virtual cube, then check your own moves against each lesson’s objective. |
 | [Solve Studio](http://127.0.0.1:5173/live-solve) | Use a stopwatch with optional inspection, time a virtual solve, or use experimental camera assistance. Enable silent webcam recording before a physical or virtual run for local replay, slow motion, and download. |
 | [AI Coach](http://127.0.0.1:5173/coach) | Get a practice plan based on saved virtual solves and practice attempts. Engine guidance works immediately. Optional Ollama inference requires a configured model and an explicit request. See [AI Coach setup](docs/AI_COACH.md). |
-| [Cube Explorer](http://127.0.0.1:5173/cube-explorer) | Explore legal states with a 3D cube, keyboard controls, verified short solutions, full CFOP, and next-move hints. |
+| [Cube Explorer](http://127.0.0.1:5173/cube-explorer) | Explore legal states with a 3D cube, keyboard controls, verified short, beginner and CFOP solutions, and next-move hints. |
 | [Algorithm Trainer](http://127.0.0.1:5173/algorithm-trainer) | Rehearse F2L, OLL and PLL cases with verified alternatives and repeatable starting states. |
 | [Solve Analysis](http://127.0.0.1:5173/solve-analysis) | Replay exact virtual states, inspect CFOP checkpoints, compare alternative sequences, and retry a segment. |
 | [History](http://127.0.0.1:5173/history) | Review saved physical times, virtual solve recordings and camera-assisted sessions. |
@@ -109,6 +109,7 @@ Open [Cube Explorer](http://127.0.0.1:5173/cube-explorer) after starting both ap
 | `POST /api/cube/plan` | Validate up to 128 moves and return exact per-turn snapshots and animation descriptors. |
 | `POST /api/cube/scramble` | Return a plan of 20 random legal outer turns from the supplied state. |
 | `POST /api/cube/solve` | Validate a legal state, run a bounded two-phase search, independently verify its solution, and return metadata plus a playback plan. |
+| `POST /api/cube/beginner` | Solve a legal state layer by layer and return eight checked stages in the current grip. |
 | `POST /api/cube/cfop` | Generate and independently verify genuine Cross, four pairs, OLL, PLL and AUF stages. |
 | `POST /api/cube/cfop/recognize` | Return exact stage predicates and eligible case recognition in the fixed white-down reference. |
 | `POST /api/cube/recordings/analyze` | Validate a timed manual recording, replay every move/hash and compute deterministic state checkpoints and analytics. |
@@ -159,6 +160,12 @@ One worker is allowed per API process. The worker has a **30-second wall-clock b
 
 The first unsolved request creates versioned NumPy tables in **`cubecue/backend/.cache/rubik-solver-py-0.1.1/`**. This ignored cache is local derived data, requires a writable directory, and needs no network. Subsequent subprocesses reload it. For a different cache location, set `CUBECUE_SOLVER_CACHE_DIR` to a writable absolute path before starting the backend. No additional install or warmup command is required. Measured cold/warm evidence and known limits are recorded in [the 2A report](docs/MILESTONE_2A.md). This is a small, single-maintainer upstream dependency; the adapter is isolated, pinned, and regression-tested so it can be replaced.
 
+## Beginner solving in Cube Explorer
+
+Enter or scan a cube, validate the colors and load it in Explorer, or start with **Scramble**. Choose **Beginner** and **Solve cube**. The preview leaves the cube where it is. Keep the same grip and use **Next solution move** to follow along. A stage play button jumps the virtual cube to that stage’s starting position. If you are following on a physical cube, first match that position.
+
+The [eight stages](docs/BEGINNER_ACADEMY.md#solving-your-own-cube) follow the white cross through final alignment. Already completed goals need no turns. Individual turns can briefly disturb solved pieces. Check the goal when the stage ends. Replay demonstrates the virtual solution and awards no lesson credit. The method favors smaller goals and can take more turns than Short.
+
 ## Genuine CFOP solving (milestone 2B)
 
 Choose **CFOP** under Solving approach, then **Solve cube**. The plan contains Cross, all four F2L slots in the chosen order, OLL, PLL, and final AUF. Each row shows its case ID, actual emitted HTM count, translated moves, and a stage play button. A skipped goal is explicit with zero moves. **Play a stage** restores its exact verified starting state and stops at its endpoint. **Play solution**, next/previous, pause, and restart use the same verified animation path. Switching approaches never relabels an existing short solution as CFOP.
@@ -169,7 +176,7 @@ The implementation is independent of the two-phase solver: an exact 190,080-stat
 
 There is no known missing F2L placement subset within this fixed-reference legal-state scope. Color neutrality, advanced multislotting/pseudoslotting, user algorithm preferences, global pair-order optimization, and recorded-solve stage inference are not implemented. The conventional 41 basic F2L numbers are not used to mislabel arbitrary trapped-piece configurations; exact coordinate case IDs are documented in [CFOP engine conventions](docs/CFOP_ENGINE.md).
 
-Both approaches share a single worker-admission slot per API process and a 30-second worker budget. CFOP derives its search tables locally in memory; it needs no downloaded tables, external solver service, API key, or extra startup command. Every stage's goals, registry identity, protected endpoints, hashes and complete notation are rechecked by the canonical engine before a result is returned. Failures return no candidate moves. The current plan cap is 128 outer-turn actions.
+All three solving approaches share a single worker-admission slot per API process and a 30-second worker budget. CFOP derives its search tables locally in memory; it needs no downloaded tables, external solver service, API key, or extra startup command. Every stage's goals, registry identity, protected endpoints, hashes and complete notation are rechecked by the canonical engine before a result is returned. Failures return no candidate moves. The CFOP plan cap is 128 outer-turn actions.
 
 Registry slice/wide notation is privately compiled through the canonical engine into outer turns; the current public grammar also supports explicit wide/slice input; generated CFOP plans remain fixed-frame outer turns. Counts are the actual emitted outer HTM actions, not original source token counts or reduced move counts. Production last-layer notation is sourced from an MIT-licensed registry with its notice packaged. All 78 case labels are independently checked against the requested SolveTheCube reference using committed cubejs oracle states. See [the complete design and provenance](docs/CFOP_ENGINE.md) and [2B delivery evidence](docs/MILESTONE_2B.md).
 

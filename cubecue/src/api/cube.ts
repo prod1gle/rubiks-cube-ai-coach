@@ -31,22 +31,34 @@ export interface CubeTransition {
   animation: TurnAnimation; inverse_animation: TurnAnimation; snapshot: CubeSnapshot
 }
 export interface CubePlan { input_hash: string; sequence: CubeSnapshot['sequence']; steps: CubeTransition[] }
-export interface CubeSolution {
+interface SolutionBase {
   status: 'solved' | 'already_solved'
   input_hash: string; result_hash: string; notation: string; move_count: number; metric: string
-  elapsed_ms: number; method: 'kociemba-two-phase' | 'cfop'; optimality: 'unproven'; label: string; verified: true
+  elapsed_ms: number; optimality: 'unproven'; label: string; verified: true
   solver: { name: string; version: string }
   search_limits: { max_depth_htm?: number; max_plan_htm?: number; timeout_ms: number }
   plan: CubePlan
-  stages?: CFOPStage[]
-  reference?: { frame: string; cross_color: string; front_color: string; description: string }
 }
 
-export interface CFOPStage {
-  id: string; kind: 'cross' | 'f2l' | 'oll' | 'pll' | 'auf'; slot: string | null
-  case_id: string; status: 'performed' | 'skipped'; notation: string; reference_notation: string
-  setup: string; algorithm: string; macro_ids: string[]; move_count: number
+export type CubeSolution = SolutionBase & (
+  | { method: 'kociemba-two-phase'; stages?: never }
+  | { method: 'beginner'; stages: BeginnerStage[] }
+  | { method: 'cfop'; stages: CFOPStage[]; reference: { frame: string; cross_color: string; front_color: string; description: string } }
+)
+
+interface SolutionStage {
+  id: string; status: 'performed' | 'skipped'; notation: string; move_count: number
   start_step: number; end_step: number; before_hash: string; after_hash: string
+}
+
+export interface BeginnerStage extends SolutionStage {
+  title: string; goal: string; instruction: string; verified: true
+}
+
+export interface CFOPStage extends SolutionStage {
+  kind: 'cross' | 'f2l' | 'oll' | 'pll' | 'auf'; slot: string | null
+  case_id: string; reference_notation: string
+  setup: string; algorithm: string; macro_ids: string[]
   protected_pairs: string[]; progress_after: Record<string, unknown>
   alternatives?: { id: string; notation: string; source: string; source_url: string; metrics: { htm: number; rotations: number }; verified: true; input_hash: string }[]
 }
@@ -94,33 +106,54 @@ export function isSnapshot(value: unknown): value is CubeSnapshot {
 }
 
 export function isPlan(value: unknown): value is CubePlan {
+  return isBoundedPlan(value, 128)
+}
+
+function isBoundedPlan(value: unknown, limit: number): value is CubePlan {
   const vector = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && Number.isFinite(n))
   const animation = (v: unknown) => record(v) && vector(v.axis) && typeof v.quarter_turns === 'number' && Array.isArray(v.affected) && v.affected.every(id => typeof id === 'string')
   return record(value) && typeof value.input_hash === 'string' && record(value.sequence) &&
-    typeof value.sequence.normalized === 'string' && Array.isArray(value.steps) && value.steps.length <= 128 &&
+    typeof value.sequence.normalized === 'string' && Array.isArray(value.steps) && value.steps.length <= limit &&
     value.steps.every(step => record(step) && typeof step.before_hash === 'string' &&
       typeof step.token === 'string' && typeof step.inverse === 'string' && typeof step.htm === 'number' &&
       typeof step.rotation === 'boolean' && animation(step.animation) && animation(step.inverse_animation) && isSnapshot(step.snapshot))
 }
 
 function isSolution(value: unknown): value is CubeSolution {
-  return record(value) && ['solved', 'already_solved'].includes(String(value.status)) &&
+  return record(value) && (value.status === 'solved' || value.status === 'already_solved') &&
     typeof value.input_hash === 'string' && typeof value.result_hash === 'string' &&
     typeof value.notation === 'string' && typeof value.metric === 'string' &&
     Number.isInteger(value.move_count) && Number(value.move_count) >= 0 &&
     typeof value.elapsed_ms === 'number' && Number.isFinite(value.elapsed_ms) && value.elapsed_ms >= 0 &&
-    ['kociemba-two-phase', 'cfop'].includes(String(value.method)) && value.optimality === 'unproven' && value.verified === true &&
+    value.optimality === 'unproven' && value.verified === true &&
     typeof value.label === 'string' && record(value.solver) && typeof value.solver.name === 'string' &&
     typeof value.solver.version === 'string' && record(value.search_limits) &&
-    typeof value.search_limits.timeout_ms === 'number' && isPlan(value.plan) &&
-    (value.method === 'cfop' ? isCFOP(value) : typeof value.search_limits.max_depth_htm === 'number')
+    typeof value.search_limits.timeout_ms === 'number' &&
+    (value.method === 'beginner'
+      ? value.search_limits.max_plan_htm === 256 && isBoundedPlan(value.plan, 256) && isBeginner(value.stages)
+      : isPlan(value.plan) && (value.method === 'cfop'
+        ? isCFOP(value)
+        : value.method === 'kociemba-two-phase' && value.stages === undefined && typeof value.search_limits.max_depth_htm === 'number'))
+}
+
+function isStage(stage: unknown): stage is Record<string, unknown> & SolutionStage {
+  return record(stage) && ['id', 'notation', 'before_hash', 'after_hash'].every(key => typeof stage[key] === 'string') &&
+    (stage.status === 'performed' || stage.status === 'skipped') &&
+    ['move_count', 'start_step', 'end_step'].every(key => Number.isInteger(stage[key]) && Number(stage[key]) >= 0)
+}
+
+function isBeginner(stages: unknown): stages is BeginnerStage[] {
+  return Array.isArray(stages) && stages.length === 8 && stages.every(stage =>
+    isStage(stage) && stage.verified === true && stage.move_count <= 128 &&
+    typeof stage.goal === 'string' && typeof stage.title === 'string' && !!stage.title.trim() &&
+    typeof stage.instruction === 'string' && !!stage.instruction.trim())
 }
 
 function isCFOP(value: Record<string, unknown>): boolean {
   return record(value.reference) && typeof value.reference.frame === 'string' &&
     typeof value.reference.description === 'string' && Array.isArray(value.stages) && value.stages.length === 8 &&
     value.stages.every(stage => {
-      if (!record(stage)) return false
+      if (!isStage(stage)) return false
       const validAlternatives = stage.alternatives === undefined || (
         Array.isArray(stage.alternatives) && stage.alternatives.length <= 4 && stage.alternatives.every(a =>
           record(a) && typeof a.id === 'string' && typeof a.notation === 'string' && typeof a.source === 'string' &&
@@ -128,10 +161,9 @@ function isCFOP(value: Record<string, unknown>): boolean {
           a.input_hash === stage.before_hash && record(a.metrics) && Number.isInteger(a.metrics.htm) && Number(a.metrics.htm) >= 0 &&
           Number.isInteger(a.metrics.rotations) && Number(a.metrics.rotations) >= 0)
       )
-      return ['id', 'case_id', 'notation', 'reference_notation', 'setup', 'algorithm', 'before_hash', 'after_hash'].every(key => typeof stage[key] === 'string') &&
+      return ['case_id', 'reference_notation', 'setup', 'algorithm'].every(key => typeof stage[key] === 'string') &&
         ['cross', 'f2l', 'oll', 'pll', 'auf'].includes(String(stage.kind)) &&
-        ['performed', 'skipped'].includes(String(stage.status)) && (stage.slot === null || typeof stage.slot === 'string') &&
-        ['move_count', 'start_step', 'end_step'].every(key => Number.isInteger(stage[key]) && Number(stage[key]) >= 0) &&
+        (stage.slot === null || typeof stage.slot === 'string') &&
         Array.isArray(stage.macro_ids) && stage.macro_ids.every(id => typeof id === 'string') &&
         Array.isArray(stage.protected_pairs) && stage.protected_pairs.every(id => typeof id === 'string') &&
         record(stage.progress_after) && validAlternatives
@@ -176,8 +208,17 @@ export const planCubeSequence = (state: CanonicalCubeState, sequence: string, si
 export const scrambleCube = (state: CanonicalCubeState, signal: AbortSignal) => request('/api/cube/scramble', signal, isPlan, { state })
 // The backend's 30 s worker budget includes cold table generation. Leave time
 // for local HTTP overhead; abort/reset still cancels adoption immediately.
-export const solveCube = (state: CanonicalCubeState, signal: AbortSignal) => request('/api/cube/solve', signal, isSolution, { state }, 35000)
-export const solveCFOP = (state: CanonicalCubeState, signal: AbortSignal) => request('/api/cube/cfop', signal, isSolution, { state }, 35000)
+function solver<M extends CubeSolution['method']>(path: string, method: M) {
+  function check(value: unknown): value is Extract<CubeSolution, { method: M }> {
+    if (!isSolution(value)) return false
+    if (value.method !== method) throw new Error('The engine returned an inconsistent solution. No moves were applied.')
+    return true
+  }
+  return (state: CanonicalCubeState, signal: AbortSignal) => request(path, signal, check, { state }, 35000)
+}
+export const solveCube = solver('/api/cube/solve', 'kociemba-two-phase')
+export const solveCFOP = solver('/api/cube/cfop', 'cfop')
+export const solveBeginner = solver('/api/cube/beginner', 'beginner')
 
 function isCoaching(value: unknown): value is CoachingReply {
   const strings = (data: unknown) => Array.isArray(data) && data.every(item => typeof item === 'string')

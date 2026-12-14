@@ -151,3 +151,9 @@ recordings; conflicting concurrent writes are serialized and rejected. Store eng
 analytics version tuples alongside complete analysis JSON, retaining old versions. The
 server owns legal-state/outcome validation. Dashboard aggregates completed manual virtual
 runs and shows timing eligibility; algorithm demonstrations never count as practice.
+
+## P2-M07a — Beginner stage boundaries
+
+Use the Academy’s existing objectives and fixed reference. Share the verified CFOP cross search and elementary triggers. After the cross, solve one corner or middle edge at a time, restricting available actions to preserve completed slots. Use reverse searches over the remaining yellow-layer coordinates with the Academy algorithms, inverses and setup turns. This keeps the learner’s intermediate objectives observable without adding another solver dependency or relabeling a two-phase solution. The move count has no minimum guarantee.
+
+A complete solve can exceed the 128-action algorithm limit. Retain that limit for every individual engine call and all unrelated clients. Concatenate checked stage plans only in the beginner coordinator. The protocol allows 256 outer turns overall. The current tighter stage bounds sum to 182. The Explorer transport checks the beginner envelope and the controller binds stage goals, step offsets, move tokens and hashes to the accepted state. No client cube math or physical tracking is introduced.

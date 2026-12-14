@@ -12,6 +12,12 @@ prepared Sune case; its written general method separately teaches corner
 twisting. A physical cube can have a different case and require repetitions,
 setup turns, or another branch of the written instructions.
 
+## Solving your own cube
+
+Cube Explorer’s **Beginner** option plans from any validated 3×3 state. The first four white edges form a cross with matching side colors. Next come the white corners, middle edges, yellow cross, yellow face, yellow corner placement, yellow edge placement and final alignment. The planner uses the white-down, green-front reference internally. All displayed turns use your current grip. You can follow the solution without rotating the whole cube to match the reference. The written course may teach a different way to reach the same goal.
+
+`POST /api/cube/beginner` accepts one canonical state or viewed facelet string, like `/api/cube/solve`. The response has the shared verified solution fields, method `beginner`, and eight stages. Each row names a goal and what to look for, plus translated notation, count, starting and ending hashes and a half-open step range. A skipped stage has an empty range. The search runs locally with a 30-second worker budget. Cancellation prevents the client from adopting late results. If another search still owns the slot, wait for it to finish and try again.
+
 ## Engine boundary
 
 `coach.beginner.service` constructs each example backwards from its verified
