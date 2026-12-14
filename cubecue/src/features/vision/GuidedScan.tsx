@@ -12,6 +12,8 @@ import type { FaceGridTransform } from './faceGrid'
 import { FaceletNet } from '../cube/FaceletNet'
 import { useCamera } from './useCamera'
 import type { CameraSource } from './useCamera'
+import { SavedColors } from './SavedColors'
+import { isDraftColors } from './scanDraft'
 
 interface Samples { samples: { lab: number[]; quality: number }[]; quality: number; version: string; capture_method?: 'detected'; stable_frames?: number }
 export interface Classification { version: string; facelets: string; calibration: Record<string, number[]>; observations: StickerObservation[]; confidence_kind: string; minimum_confidence: number }
@@ -95,6 +97,12 @@ export function GuidedScan() {
   const newCameraScan = () => {
     invalidate(); stopCamera(); setCaptures({}); setScanSource(undefined); setProposal(undefined); setFace('U'); setError(''); setRescanNotice(''); setInputNotice('')
     setDrafts(values => ({ ...values, camera: { facelets: '', corrected: [], undo: [] } }))
+  }
+  const resumeColors = (facelets: string) => {
+    if (!isDraftColors(facelets)) { setError('The saved colors could not be loaded. Your current entries are unchanged.'); return }
+    newCameraScan()
+    setMode('manual')
+    setDrafts(values => ({ ...values, manual: { facelets, corrected: [], undo: [] } }))
   }
   const chooseDevice = (deviceId: string) => {
     cancelRequest(); stopCamera(); setSelectedDevice(deviceId); setError('')
@@ -233,8 +241,9 @@ export function GuidedScan() {
     <Link className="text-button" to="/cube-explorer">← Cube Explorer</Link>
     <section className="panel library-panel"><h2>Choose how to enter your cube</h2><p>Use a standard white / red / green / yellow / orange / blue 3×3. Keep the pieces unchanged; rotate the whole cube to view each face.</p>
       <div className="hint-actions" role="group" aria-label="Cube entry method"><button aria-pressed={!manual} onClick={() => chooseMode('camera')}>Use camera</button><button className="primary-button" aria-pressed={manual} onClick={() => chooseMode('manual')}>Enter colors without a camera</button></div>
-      <p className="analysis-help">Both methods require your review and a legal-state check. Entry drafts stay on this page when you switch methods; they are not saved after leaving or reloading.</p>
+      <p className="analysis-help">Both methods require your review and a legal-state check. Drafts stay here when you switch methods. Use Save colors to continue later; unsaved entries and camera captures are not kept after leaving or reloading.</p>
     </section>
+    <SavedColors facelets={manual || proposal ? draft.facelets : undefined} entryRevision={draft} busy={busy} onResume={resumeColors} />
     {manual ? <section className="panel library-panel"><h2>Enter your sticker colors</h2><p>Look straight at each face from outside the cube, with the adjacent centers in the directions shown. Fill its grid from top left to bottom right. The center stays fixed. Use the color names and face letters to identify each sticker.</p><p className="analysis-help">You confirm the physical colors. No camera observations, confidence scores or camera calibration are created.</p><p role="status">{missing} stickers still need a color.</p></section> : <>
       <section className="panel library-panel">
         <h2>Before you capture</h2>
@@ -303,7 +312,7 @@ export function GuidedScan() {
       <button disabled={busy || !draft.undo.length} onClick={undo}>Undo last sticker edit</button>
       <label className="timer-inspection"><input type="checkbox" disabled={busy || !canReview} checked={reviewed} onChange={event => { setReviewed(event.target.checked); setValid(undefined) }} />I checked all six face orientations and sticker {manual ? 'colors' : 'classifications'}.</label>
       <div className="hint-actions"><button className="primary-button" disabled={!reviewed || !canReview || busy} onClick={validate}>Validate physical cube state</button>{valid && <button className="primary-button" disabled={!reviewed || busy} onClick={adopt}>{manual ? 'Load entered state in Cube Explorer' : 'Load scanned state in Cube Explorer'}</button>}</div>
-      {valid && <><p role="status">Legal cube state verified: color counts, pieces, orientations and parity. Validation proves reachability, not that every sticker matches your physical cube. {manual && 'Source: colors entered and reviewed by you.'} <code>{valid.state_hash}</code></p><h3>Validated cube net</h3><FaceletNet snapshot={valid} /><label>Validated facelets for manual import<textarea aria-label="Validated cube facelets" readOnly value={valid.facelets} /></label></>}
+      {valid && <><p role="status">Legal cube state verified: color counts, pieces, orientations and parity. Validation proves reachability, not that every sticker matches your physical cube. {manual && 'Source: colors manually reviewed by you.'} <code>{valid.state_hash}</code></p><h3>Validated cube net</h3><FaceletNet snapshot={valid} /><label>Validated facelets for manual import<textarea aria-label="Validated cube facelets" readOnly value={valid.facelets} /></label></>}
       <details><summary>{manual ? 'Entered' : 'Reviewed'} URFDLB facelets</summary><textarea aria-label={manual ? 'Entered cube facelets' : 'Reviewed scan facelets'} readOnly value={draft.facelets} /></details>
     </section>}
   </>
