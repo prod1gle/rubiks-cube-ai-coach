@@ -8,6 +8,8 @@ The ledger records acceptance of P1-M01 through P1-M03, P2-M04, P2-M05a manual f
 
 M06b explicit input-grid orientation repair, holding/suspect guidance and validated net is independently reviewed, fully tested and merged through PR2; its main CI passed. M06c opt-in saved-color resume is independently reviewed, fully tested and merged through PR3. Remaining planned M06 software gaps from the audit are implemented with exact revision evidence in the ledger. Neither slice substitutes for physical accuracy, orientation, real-browser/assistive or novice evidence: parent M05 remains BLOCKED and parent M06 IN_PROGRESS. The user's original manual-test checkout remains deliberately unchanged until its current run ends.
 
+P2-M07a is verified through [PR #4](https://github.com/prod1gle/rubiks-cube-ai-coach/pull/4). Cube Explorer offers a beginner layer-by-layer solve for validated states alongside Short and CFOP. Parent M07 remains in progress. M07b will check cross-method goals, limits, performance and recovery. The [manual checklist](UX_USER_JOURNEYS.md#manual-test-checklist) retains M05 and M06 evidence and adds a physical beginner walkthrough.
+
 Every milestone requires specialist discovery/implementation, independent Reviewer 1, rework, separate maintainer review, regression and integrated evidence. Assignment records include exact base and candidate content hashes when commits are unavailable. Preserve old reports and review iterations.
 
 | ID | Outcome / acceptance emphasis | Implementation dependencies |
