@@ -1,9 +1,10 @@
 import { MemoryRouter } from 'react-router-dom'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { plans, snapshots, solutions, cfopSolutions } from '../../test/cube-data'
-import type { ActiveTurn } from './CubeController'
+import { CubeController, type ActiveTurn } from './CubeController'
+import { isPlan, solveBeginner, type CubeSolution } from '../../api/cube'
 import { CubeExplorer } from './CubeExplorer'
 import { scanKey } from '../vision/scanTransfer'
 
@@ -351,4 +352,178 @@ it('exposes quarter, prime and double rows and applies each button without a sti
   expect(screen.getByLabelText('Current facelets')).toHaveValue(plans.doubleR.steps[0].snapshot.facelets)
   expect(screen.getByTestId('move-count')).toHaveTextContent('3HTM')
   expect(screen.getByRole('group', { name: 'Grip rotations' }).querySelectorAll('button')).toHaveLength(9)
+})
+
+// The engine-generated R' plan solves the white cross and the entire R case.
+// Only the beginner metadata below is synthetic. No state or animation math here.
+function beginnerReply(solved = false): Extract<CubeSolution, { method: 'beginner' }> {
+  const { plan, input_hash, result_hash, status, notation, move_count, metric } = solved ? cfopSolutions.solved : cfopSolutions.r
+  const stages = [
+    ['cross', 'White cross', 'cross'], ['corners', 'White corners', 'first_layer'],
+    ['middle', 'Middle edges', 'f2l'], ['yellow-cross', 'Yellow cross', 'yellow_cross'],
+    ['yellow-face', 'Yellow face', 'oll'], ['yellow-corners', 'Place yellow corners', 'corners_placed'],
+    ['yellow-edges', 'Place yellow edges', 'pll'], ['alignment', 'The final turn', 'solved'],
+  ]
+  return {
+    method: 'beginner', label: 'Beginner layer by layer · optimality unproven', verified: true,
+    solver: { name: 'cubecue-beginner', version: '1' }, elapsed_ms: 10, optimality: 'unproven',
+    search_limits: { max_plan_htm: 256, timeout_ms: 30000 },
+    plan, input_hash, result_hash, status, notation, move_count, metric,
+    stages: stages.map(([id, title, goal], i) => ({
+      id, title, goal, verified: true, instruction: i ? 'Check the stage.' : 'Match each white edge to its side center.',
+      status: i || solved ? 'skipped' : 'performed', notation: i ? '' : notation, move_count: i ? 0 : move_count,
+      start_step: i ? move_count : 0, end_step: move_count, before_hash: i ? result_hash : input_hash, after_hash: result_hash,
+    })),
+  }
+}
+
+it('selects Beginner from the keyboard and plays only the chosen verified stage from the preview', async () => {
+  const { request, user } = await start(response(plans.r), response(beginnerReply()))
+  await user.click(screen.getByRole('button', { name: 'Apply R' })); await land()
+  const selector = screen.getByRole('button', { name: 'Beginner' })
+  selector.focus()
+  await user.keyboard(' ')
+  expect(selector).toHaveAttribute('aria-pressed', 'true')
+  await user.keyboard('{Tab}{Tab}{Enter}')
+  expect(await screen.findByText('Beginner solution · optimality unproven')).toBeVisible()
+  expect(request.mock.calls[2][0]).toBe('/api/cube/beginner')
+  expect(JSON.parse(request.mock.calls[2][1].body)).toEqual({ state: plans.r.steps[0].snapshot.state })
+  expect(screen.getByRole('list', { name: 'Beginner stages' }).children).toHaveLength(8)
+  expect(screen.getByText(/Keep your current grip/)).toBeVisible()
+  expect(screen.getByText(/Match each white edge/)).toBeVisible()
+  expect(screen.getByText(/U up · D down · R right/)).toHaveTextContent(/clockwise quarter turn.*prime.*reverses.*half turn/)
+  expect(screen.getByText(/Next turn/)).toHaveTextContent("Next turn R'")
+  expect(screen.getByRole('button', { name: 'Play White corners stage' })).toBeDisabled()
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(plans.r.steps[0].snapshot.facelets)
+  await user.click(screen.getByRole('button', { name: 'Play White cross stage' }))
+  expect(screen.queryByText(/Next turn/)).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(plans.r.steps[0].snapshot.facelets)
+  await land()
+  expect(screen.getByText('Solution step 1 of 1 · Solved')).toBeVisible()
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(snapshots.solved.facelets)
+  await user.click(screen.getByRole('button', { name: 'Previous solution move' })); await land()
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(plans.r.steps[0].snapshot.facelets)
+  await user.click(screen.getByRole('button', { name: 'Short solution' }))
+  expect(screen.getByText(/Showing the previous beginner solution/)).toBeVisible()
+  expect(request).toHaveBeenCalledTimes(3)
+})
+
+it('handles a beginner timeout and retry on a solved input without fabricated turns', async () => {
+  const { user } = await start(response({ detail: { message: 'Beginner search reached 30 seconds. Retry or try Short.' } }, 504), response(beginnerReply(true)))
+  await user.click(screen.getByRole('button', { name: 'Beginner' }))
+  await user.click(screen.getByRole('button', { name: 'Solve cube' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Retry or try Short')
+  expect(screen.queryByRole('list', { name: 'Beginner stages' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Solve cube' }))
+  expect(await screen.findByText('This cube is already solved. No face turns are needed.')).toBeVisible()
+  expect(screen.getAllByText(/Skipped · goal already satisfied/)).toHaveLength(8)
+  expect(screen.queryByRole('button', { name: 'Play solution' })).not.toBeInTheDocument()
+  expect(screen.getByTestId('move-count')).toHaveTextContent('0HTM')
+})
+
+it('cancels a beginner request and ignores its late result after a different method succeeds', async () => {
+  const { request, user } = await start(response(plans.r))
+  await user.click(screen.getByRole('button', { name: 'Apply R' })); await land()
+  let resolve!: (value: Response) => void
+  request.mockReturnValueOnce(new Promise<Response>(done => { resolve = done })).mockResolvedValueOnce(response(solutions.r))
+  await user.click(screen.getByRole('button', { name: 'Beginner' }))
+  await user.click(screen.getByRole('button', { name: 'Solve cube' }))
+  expect(screen.getByRole('button', { name: 'Cancel solve' })).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(request.mock.calls[2][1].signal.aborted).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Short solution' }))
+  await user.click(screen.getByRole('button', { name: 'Solve cube' }))
+  await act(async () => resolve(response(beginnerReply())))
+  expect(screen.getByText('Short solution · optimality unproven')).toBeVisible()
+  expect(screen.queryByRole('list', { name: 'Beginner stages' })).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(plans.r.steps[0].snapshot.facelets)
+})
+
+it('rejects a beginner step whose snapshot silently changes grip', async () => {
+  const reply = structuredClone(beginnerReply())
+  reply.plan.steps[0].snapshot.state.frame = 'DLFURB'
+  await rejectBeginner(reply)
+})
+
+it('discards a stale beginner result when reset replaces its starting cube', async () => {
+  let resolve!: (value: Response) => void
+  const request = vi.fn().mockReturnValueOnce(new Promise<Response>(done => { resolve = done }))
+    .mockResolvedValueOnce(response(snapshots.solved))
+  vi.stubGlobal('fetch', request)
+  const controller = new CubeController(undefined, plans.r.steps[0].snapshot)
+  controller.connect()
+  await waitFor(() => expect(controller.getSnapshot().loading).toBe(false))
+  const pending = controller.solve('beginner')
+  await controller.reset()
+  resolve(response(beginnerReply()))
+  await pending
+  expect(request.mock.calls[0][1].signal.aborted).toBe(true)
+  expect(controller.getSnapshot().solution).toBeUndefined()
+  expect(controller.getSnapshot().snapshot?.state_hash).toBe(snapshots.solved.state_hash)
+  expect(controller.getSnapshot().error).toBe('')
+  controller.disconnect()
+})
+
+it.each([
+  ['wrong method', solutions.r],
+  ['wrong status', { status: 'already_solved' }], ['stale input', { input_hash: 'wrong' }],
+  ['wrong count', { move_count: 2 }], ['wrong notation', { notation: 'R' }],
+  ['wrong endpoint', { result_hash: 'bad' }], ['no stages', { stages: [] }],
+])('rejects an inconsistent beginner preview (%s)', async (_, changes) => {
+  await rejectBeginner({ ...beginnerReply(), ...changes })
+})
+
+it.each([
+  { id: 'middle' }, { goal: 'solved' }, { status: 'skipped' }, { verified: false }, { title: ' ' },
+  { instruction: 5 }, { start_step: 1 }, { end_step: 0 }, { end_step: 0.5 }, { move_count: 129 },
+  { before_hash: 'wrong' }, { after_hash: 'wrong' }, { notation: 'U' },
+])('rejects a malformed beginner stage %j before adoption', async changes => {
+  const reply = beginnerReply()
+  await rejectBeginner({ ...reply, stages: [{ ...reply.stages[0], ...changes }, ...reply.stages.slice(1)] })
+})
+
+async function rejectBeginner(reply: unknown) {
+  const initial = plans.r.steps[0].snapshot
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(reply)))
+  const controller = new CubeController(undefined, initial)
+  controller.connect()
+  await waitFor(() => expect(controller.getSnapshot().loading).toBe(false))
+  await controller.solve('beginner')
+  expect(controller.getSnapshot().error).toBeTruthy()
+  expect(controller.getSnapshot().solution).toBeUndefined()
+  expect(controller.getSnapshot().history).toHaveLength(0)
+  expect(controller.getSnapshot().snapshot).toBe(initial)
+  controller.disconnect()
+}
+
+// Wire-size guards only. These synthetic arrays are never sent to playback.
+it.each([129, 256, 257])('accepts at most 256 actions only on the beginner endpoint (%i)', async size => {
+  const reply = beginnerReply()
+  const plan = { ...reply.plan, steps: Array(size).fill(reply.plan.steps[0]) }
+  expect(isPlan(plan)).toBe(false)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ ...reply, plan })))
+  const result = solveBeginner(plans.r.steps[0].snapshot.state, new AbortController().signal)
+  if (size > 256) await expect(result).rejects.toThrow()
+  else expect((await result).plan.steps).toHaveLength(size)
+})
+
+it('withdraws an already-solved beginner message during undo and on earlier unsolved positions', async () => {
+  const { user } = await start(response(plans.r), response(beginnerReply()), response(beginnerReply(true)))
+  await user.click(screen.getByRole('button', { name: 'Apply R' })); await land()
+  await user.click(screen.getByRole('button', { name: 'Beginner' }))
+  await user.click(screen.getByRole('button', { name: 'Solve cube' }))
+  await user.click(screen.getByRole('button', { name: 'Next solution move' })); await land()
+  await user.click(screen.getByRole('button', { name: 'Solve cube' }))
+  expect(await screen.findByText(/This cube is already solved/)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Undo move' }))
+  expect(screen.queryByText(/This cube is already solved/)).not.toBeInTheDocument()
+  expect(screen.getByText(/Wait for this turn to finish/)).toBeVisible()
+  await land()
+  expect(screen.getByLabelText('Current facelets')).toHaveValue(plans.r.steps[0].snapshot.facelets)
+  expect(screen.queryByText(/This cube is already solved/)).not.toBeInTheDocument()
+  expect(screen.getByText(/Choose Solve cube to check this earlier position/)).toBeVisible()
+  expect(screen.queryByText(/Keep your current grip/)).not.toBeInTheDocument()
+  expect(screen.getByText(/match its grip before following/)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Redo move' })); await land()
+  expect(screen.getByText(/This cube is already solved/)).toBeVisible()
 })

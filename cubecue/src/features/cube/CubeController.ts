@@ -1,16 +1,18 @@
-import { getCube, importCubeFacelets, planCubeSequence, scrambleCube, solveCube, solveCFOP, getCoaching } from '../../api/cube'
+import { getCube, importCubeFacelets, planCubeSequence, scrambleCube, solveCube, solveCFOP, solveBeginner, getCoaching } from '../../api/cube'
 import type { CanonicalCubeState, CoachingReply, CubePlan, CubeSnapshot, CubeSolution, CubeTransition, HintContinuation, HintSettings, TurnAnimation } from '../../api/cube'
 
+export type SolveApproach = 'short' | 'cfop' | 'beginner'
 export interface CubeTransport {
   load: (signal: AbortSignal) => Promise<CubeSnapshot>
   plan: (state: CanonicalCubeState, sequence: string, signal: AbortSignal) => Promise<CubePlan>
   scramble: (state: CanonicalCubeState, signal: AbortSignal) => Promise<CubePlan>
   import: (facelets: string, signal: AbortSignal) => Promise<CubeSnapshot>
   solve: (state: CanonicalCubeState, signal: AbortSignal) => Promise<CubeSolution>
+  beginner: (state: CanonicalCubeState, signal: AbortSignal) => Promise<CubeSolution>
   cfop: (state: CanonicalCubeState, signal: AbortSignal) => Promise<CubeSolution>
   hint: (state: CanonicalCubeState, settings: HintSettings, signal: AbortSignal, continuation?: HintContinuation) => Promise<CoachingReply>
 }
-const transport: CubeTransport = { load: getCube, plan: planCubeSequence, scramble: scrambleCube, import: importCubeFacelets, solve: solveCube, cfop: solveCFOP, hint: getCoaching }
+const transport: CubeTransport = { load: getCube, plan: planCubeSequence, scramble: scrambleCube, import: importCubeFacelets, solve: solveCube, cfop: solveCFOP, beginner: solveBeginner, hint: getCoaching }
 export interface ActiveTurn { id: string; token: string; animation: TurnAnimation; after: CubeSnapshot }
 export interface ExplorerState {
   snapshot?: CubeSnapshot; active?: ActiveTurn; history: readonly CubeTransition[]; cursor: number
@@ -210,7 +212,7 @@ export class CubeController {
     }
     if (this.state.cursor + plan.steps.length > 1024) throw new Error('Explorer history is limited to 1024 turns. Reset or import a state to start a new sequence.')
   }
-  solve = async (approach: 'short' | 'cfop' = 'short') => {
+  solve = async (approach: SolveApproach = 'short') => {
     if (!this.live || !this.canSeek() || (this.state.playing && !this.state.paused) || !this.state.snapshot) return
     const epoch = this.epoch, snapshot = this.state.snapshot, start = this.state.cursor
     this.hintContinuation = undefined
@@ -218,17 +220,23 @@ export class CubeController {
     this.playUntil = undefined
     this.publish({ solving: true, paused: false, playing: false, error: '' })
     try {
-      const solution = await (approach === 'cfop' ? this.api.cfop : this.api.solve)(snapshot.state, this.abort.signal)
+      const solution = await this.api[approach === 'short' ? 'solve' : approach](snapshot.state, this.abort.signal)
       if (!this.live || epoch !== this.epoch) return
       this.checkPlan(solution.plan, snapshot)
       const final = solution.plan.steps.at(-1)?.snapshot ?? snapshot
-      if (solution.method !== (approach === 'cfop' ? 'cfop' : 'kociemba-two-phase') ||
+      if (solution.method !== (approach === 'short' ? 'kociemba-two-phase' : approach) ||
+        solution.status !== (snapshot.is_solved ? 'already_solved' : 'solved') ||
+        snapshot.is_solved !== (solution.plan.steps.length === 0) ||
+        solution.metric !== snapshot.sequence.metric || solution.move_count !== solution.plan.steps.length ||
+        solution.notation !== solution.plan.steps.map(step => step.token).join(' ') ||
+        solution.plan.steps.some(step => step.rotation || step.htm !== 1 || step.snapshot.state.frame !== snapshot.state.frame ||
+          step.token !== step.snapshot.sequence.normalized || step.inverse !== step.snapshot.sequence.inverse) ||
         solution.input_hash !== snapshot.state_hash || !solution.verified || solution.optimality !== 'unproven' ||
         solution.notation !== solution.plan.sequence.normalized || solution.move_count !== solution.plan.sequence.htm ||
         solution.metric !== solution.plan.sequence.metric || final.state_hash !== solution.result_hash || !final.is_solved) {
         throw new Error('The engine returned an inconsistent solution. No moves were applied.')
       }
-      if (approach === 'cfop') this.checkStages(solution, snapshot)
+      if (solution.method !== 'kociemba-two-phase') this.checkStages(solution, snapshot)
       // Future snapshots are preview data. The cursor and real accepted state
       // stay unchanged until the existing animation commit path advances them.
       this.publish({ solving: false, solution, solutionStart: start,
@@ -237,27 +245,41 @@ export class CubeController {
       if (this.live && epoch === this.epoch) this.publish({ solving: false, error: this.message(error) })
     }
   }
-  private checkStages(solution: CubeSolution, snapshot: CubeSnapshot) {
-    const stages = solution.stages
+  private checkStages(solution: Exclude<CubeSolution, { method: 'kociemba-two-phase' }>, snapshot: CubeSnapshot) {
+    if (solution.stages?.length !== 8) throw new Error('Incomplete stage list. No moves were applied.')
+    if (solution.method === 'beginner') {
+      // Only the engine evaluates these goals. Check the contract and order here.
+      const goals = [
+        ['cross', 'cross'], ['corners', 'first_layer'], ['middle', 'f2l'], ['yellow-cross', 'yellow_cross'],
+        ['yellow-face', 'oll'], ['yellow-corners', 'corners_placed'], ['yellow-edges', 'pll'], ['alignment', 'solved'],
+      ]
+      if (solution.stages.some((stage, i) => stage.id !== goals[i][0] || stage.goal !== goals[i][1] || stage.verified !== true)) {
+        throw new Error('Invalid beginner stages. No moves were applied.')
+      }
+    } else {
+      const kinds = ['cross', 'f2l', 'f2l', 'f2l', 'f2l', 'oll', 'pll', 'auf']
+      const slots = new Set<string>()
+      for (const [index, stage] of solution.stages.entries()) {
+        if (stage.kind !== kinds[index]) throw new Error('Invalid CFOP stage order. No moves were applied.')
+        if (stage.kind === 'f2l') {
+          if (!stage.slot || !['FR', 'FL', 'BL', 'BR'].includes(stage.slot) || slots.has(stage.slot) || stage.id !== `f2l-${stage.slot}`) throw new Error('Invalid CFOP pair manifest. No moves were applied.')
+          slots.add(stage.slot)
+        } else if (stage.id !== stage.kind) throw new Error('Invalid CFOP stage identifier. No moves were applied.')
+      }
+    }
     let offset = 0, hash = snapshot.state_hash
-    if (!stages || stages.length !== 8 || new Set(stages.map(stage => stage.id)).size !== 8) throw new Error('Invalid CFOP stage manifest. No moves were applied.')
-    const kinds = ['cross', 'f2l', 'f2l', 'f2l', 'f2l', 'oll', 'pll', 'auf']
-    const slots = new Set<string>()
-    for (const [index, stage] of stages.entries()) {
-      if (stage.kind === 'f2l') {
-        if (!stage.slot || !['FR', 'FL', 'BL', 'BR'].includes(stage.slot) || slots.has(stage.slot) || stage.id !== `f2l-${stage.slot}`) throw new Error('Invalid CFOP pair manifest. No moves were applied.')
-        slots.add(stage.slot)
-      } else if (stage.id !== stage.kind) throw new Error('Invalid CFOP stage identifier. No moves were applied.')
+    for (const stage of solution.stages) {
       const end = stage.end_step
       const after = end === 0 ? snapshot : solution.plan.steps[end - 1]?.snapshot
-      if (stage.kind !== kinds[index] || stage.start_step !== offset || end < offset ||
-        stage.move_count !== end - offset || stage.before_hash !== hash || stage.after_hash !== after?.state_hash ||
+      if (stage.start_step !== offset || !Number.isInteger(end) || end < offset || !after ||
+        stage.status !== (end === offset ? 'skipped' : 'performed') || stage.move_count !== end - offset ||
+        stage.before_hash !== hash || stage.after_hash !== after.state_hash ||
         stage.notation !== solution.plan.steps.slice(offset, end).map(step => step.token).join(' ')) {
-        throw new Error('The engine returned inconsistent CFOP stage boundaries. No moves were applied.')
+        throw new Error('The engine returned inconsistent stage boundaries. No moves were applied.')
       }
       offset = end; hash = stage.after_hash
     }
-    if (offset !== solution.plan.steps.length) throw new Error('Incomplete CFOP stage manifest. No moves were applied.')
+    if (offset !== solution.plan.steps.length) throw new Error('Incomplete stage coverage. No moves were applied.')
   }
   cancelSolve = () => {
     if (!this.state.solving) return

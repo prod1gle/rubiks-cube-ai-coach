@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from coach.analysis.service import compare, practice
+from coach.beginner.solver import solve_beginner
 from coach.cfop.pipeline import recognize
 from coach.cfop.registry import manifest
 from coach.cfop.service import solve_cfop
@@ -117,6 +118,26 @@ class SolutionReply(BaseModel):
     plan: dict[str, Any]
 
 
+class BeginnerStageReply(BaseModel):
+    id: str
+    title: str
+    goal: str
+    instruction: str
+    status: Literal["performed", "skipped"]
+    notation: str
+    move_count: int = Field(ge=0, le=128)
+    start_step: int = Field(ge=0, le=256)
+    end_step: int = Field(ge=0, le=256)
+    before_hash: str
+    after_hash: str
+    verified: Literal[True]
+
+
+class BeginnerReply(SolutionReply):
+    method: Literal["beginner"]
+    stages: list[BeginnerStageReply] = Field(min_length=8, max_length=8)
+
+
 class AlgorithmAlternativeReply(BaseModel):
     id: str
     notation: str
@@ -198,6 +219,12 @@ def scramble(request: StateInput):
 def solve(request: StateInput):
     """Validate, search, re-verify, and plan without changing any live cube state."""
     return solve_cube(request.to_cube())
+
+
+@router.post("/beginner", response_model=BeginnerReply, tags=["Beginner solver"])
+def beginner_solve(request: StateInput):
+    """Solve the supplied legal state in the learner's grip, one layer at a time."""
+    return solve_beginner(request.to_cube())
 
 
 @router.post("/cfop", response_model=CFOPReply, tags=["CFOP"])
